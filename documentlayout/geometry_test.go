@@ -75,9 +75,9 @@ func TestCSSSummaryConversion(t *testing.T) {
 	}
 }
 
-type preparedView map[box.BoxID]box.PreparedAtomic
+type realizedView map[box.BoxID]box.RealizedAtomic
 
-func (v preparedView) Lookup(id box.BoxID) (box.PreparedAtomic, bool) { a, ok := v[id]; return a, ok }
+func (v realizedView) Lookup(id box.BoxID) (box.RealizedAtomic, bool) { a, ok := v[id]; return a, ok }
 
 type usedView map[box.BoxID]box.UsedValues
 
@@ -85,9 +85,9 @@ func (v usedView) Lookup(id box.BoxID) (box.UsedValues, bool) { a, ok := v[id]; 
 
 func TestAtomicConversionUsesIndependentPrimitives(t *testing.T) {
 	g := &InlineGroup{AtomicSources: []AtomicSource{{ID: 91, BoxID: 7}, {ID: 3, BoxID: 19}}}
-	prepared := preparedView{7: {BoxID: 7, BorderWidth: 1.0 / 32768, BorderHeight: 0}, 19: {BoxID: 19}}
+	realized := realizedView{7: {BoxID: 7, BorderWidth: 1.0 / 32768, BorderHeight: 0}, 19: {BoxID: 19}}
 	used := usedView{7: {Margin: box.Edges{Left: 1.0 / 32768, Right: 1.0 / 32768}}, 19: {}}
-	request := box.InlineRequest{Atomics: prepared, Used: used}
+	request := box.InlineRequest{Atomics: realized, Used: used}
 	atoms, err := atomicBoxes(g, request)
 	if err != nil {
 		t.Fatal(err)
@@ -96,14 +96,14 @@ func TestAtomicConversionUsesIndependentPrimitives(t *testing.T) {
 	if atoms[0].ID != 91 || atoms[0].BorderWidth+atoms[0].Margin.Left+atoms[0].Margin.Right != 6 || atoms[1].ID != 3 {
 		t.Fatal("summed before conversion or mapped by index", atoms)
 	}
-	if prepared[7].BorderWidth != 1.0/32768 {
-		t.Fatal("changed CSS prepared width")
+	if realized[7].BorderWidth != 1.0/32768 {
+		t.Fatal("changed CSS realized width")
 	}
 	for _, mutation := range []func(){
-		func() { delete(prepared, 7) },
-		func() { prepared[7] = box.PreparedAtomic{BoxID: 9} },
-		func() { prepared[7] = box.PreparedAtomic{BoxID: 7, BorderHeight: -1} },
-		func() { prepared[7] = box.PreparedAtomic{BoxID: 7}; delete(used, 7) },
+		func() { delete(realized, 7) },
+		func() { realized[7] = box.RealizedAtomic{BoxID: 9} },
+		func() { realized[7] = box.RealizedAtomic{BoxID: 7, BorderHeight: -1} },
+		func() { realized[7] = box.RealizedAtomic{BoxID: 7}; delete(used, 7) },
 		func() { used[7] = box.UsedValues{WidthPending: true} },
 		func() { used[7] = box.UsedValues{EdgesPending: true} },
 		func() { used[7] = box.UsedValues{Margin: box.Edges{Left: float32(math.Inf(1))}} },
@@ -168,7 +168,7 @@ func TestInlineCallbackIdentityAndRepetition(t *testing.T) {
 	// These arbitrary completed dimensions must be consumed, never recomputed
 	// from the atomic subtree. Fractional CSS border width must stay unchanged.
 	req := box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 100,
-		Used: usedView{id: {}, entry.OwnerID: {}}, Atomics: preparedView{id: {BoxID: id, BorderWidth: .12345, BorderHeight: 3}}}
+		Used: usedView{id: {}, entry.OwnerID: {}}, Atomics: realizedView{id: {BoxID: id, BorderWidth: .12345, BorderHeight: 3}}}
 	wrong := req
 	wrong.OwnerID++
 	if _, err := i.LayoutInline(wrong); !errors.Is(err, contracts.ErrIllegalArguments) {
@@ -185,7 +185,7 @@ func TestInlineCallbackIdentityAndRepetition(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(out.Atomics) != 1 || out.Atomics[0].BoxID != id || out.Atomics[0].Y != 13 {
-		t.Fatal("did not use prepared height", out)
+		t.Fatal("did not use realized height", out)
 	}
 	if _, err := i.LayoutInline(req); !errors.Is(err, khipu.ErrUnsupportedPolicy) || len(i.groups) != 1 {
 		t.Fatal("repeated callback overwrote result", err)
@@ -203,12 +203,12 @@ func TestInlineCallbackPlacesZeroSizedPreparedBox(t *testing.T) {
 		}
 		id := g.AtomicSources[0].BoxID
 		out, err := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 0,
-			Used: usedView{id: {}, entry.OwnerID: {}}, Atomics: preparedView{id: {BoxID: id}}})
+			Used: usedView{id: {}, entry.OwnerID: {}}, Atomics: realizedView{id: {BoxID: id}}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(out.Atomics) != 1 || out.Atomics[0] != (box.AtomicPlacement{BoxID: id, Y: 16}) {
-			t.Fatal("zero-sized prepared item lost or resized", out)
+			t.Fatal("zero-sized realized item lost or resized", out)
 		}
 	}
 }

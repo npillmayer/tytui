@@ -23,7 +23,7 @@ type flowEvent struct {
 	width            float32
 	bounds           box.IntrinsicWidths
 	intrinsic        map[box.BoxID]box.IntrinsicAtomic
-	atomics          map[box.BoxID]box.PreparedAtomic
+	atomics          map[box.BoxID]box.RealizedAtomic
 	edges            map[box.BoxID]box.BoxEdges
 	used             box.UsedValuesTable
 	shapes           int
@@ -139,7 +139,7 @@ func (o *observedFlow) MeasureInline(r box.InlineMeasureRequest) (box.IntrinsicW
 
 func (o *observedFlow) LayoutInline(r box.InlineRequest) (box.InlineResult, error) {
 	o.checkIdentity(r.Group, r.OwnerID)
-	e := flowEvent{phase: "layout", group: r.Group.BoxID, owner: r.OwnerID, width: r.ContentWidth, atomics: map[box.BoxID]box.PreparedAtomic{}, used: box.UsedValuesTable{}}
+	e := flowEvent{phase: "layout", group: r.Group.BoxID, owner: r.OwnerID, width: r.ContentWidth, atomics: map[box.BoxID]box.RealizedAtomic{}, used: box.UsedValuesTable{}}
 	// All descendants, including those outside this immediate group, must have
 	// final used values before the first final callback can observe the table.
 	var resolved func(*box.LayoutNode)

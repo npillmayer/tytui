@@ -199,7 +199,7 @@ func TestOwnerMarginValidationPublishesNoGroup(t *testing.T) {
 			if !tc.missing {
 				used[entry.OwnerID] = tc.value
 			}
-			out, err := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 100, Used: used, Atomics: preparedView{}})
+			out, err := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 100, Used: used, Atomics: realizedView{}})
 			if !errors.Is(err, contracts.ErrIllegalArguments) || len(i.groups) != 0 || out.Extent != (box.InlineExtent{}) {
 				t.Fatal("published invalid margin snapshot", out, err)
 			}

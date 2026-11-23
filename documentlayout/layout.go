@@ -32,7 +32,7 @@ type Config struct {
 }
 
 // Layout resolves CSS used values and runs document flow with fixed or auto atomic widths. CSS core
-// prepares nested atomics; callbacks reuse invocation-local group preparation.
+// lays out nested atomic interiors; callbacks reuse invocation-local group preparation.
 // Initial policy is normal CSS line height, bottom-margin-edge atomic alignment,
 // no hyphenation and explicit zero side skips. CSS core owns shrink-to-fit sizing.
 //
@@ -156,9 +156,9 @@ func (i *invocation) LayoutInline(request box.InlineRequest) (box.InlineResult, 
 func atomicBoxes(g *InlineGroup, request box.InlineRequest) ([]paragraph.AtomicBox, error) {
 	atoms := make([]paragraph.AtomicBox, 0, len(g.AtomicSources))
 	for _, source := range g.AtomicSources {
-		prepared, ok := request.Atomics.Lookup(source.BoxID)
-		if !ok || prepared.BoxID != source.BoxID {
-			return nil, invalid("missing or mismatched prepared atomic box")
+		realized, ok := request.Atomics.Lookup(source.BoxID)
+		if !ok || realized.BoxID != source.BoxID {
+			return nil, invalid("missing or mismatched realized atomic box")
 		}
 		used, ok := request.Used.Lookup(source.BoxID)
 		if !ok || used.WidthPending || used.EdgesPending {
@@ -172,7 +172,7 @@ func atomicBoxes(g *InlineGroup, request box.InlineRequest) ([]paragraph.AtomicB
 			signed bool
 			dest   *dimen.DU
 		}{
-			{prepared.BorderWidth, false, &a.BorderWidth}, {prepared.BorderHeight, false, &a.BorderHeight},
+			{realized.BorderWidth, false, &a.BorderWidth}, {realized.BorderHeight, false, &a.BorderHeight},
 			{used.Margin.Top, true, &a.Margin.Top}, {used.Margin.Right, true, &a.Margin.Right},
 			{used.Margin.Bottom, true, &a.Margin.Bottom}, {used.Margin.Left, true, &a.Margin.Left},
 		} {

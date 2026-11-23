@@ -1,20 +1,18 @@
 package htmlinput
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
-	"strings"
 
 	"github.com/npillmayer/cords/styled"
 	"github.com/npillmayer/khipu/dimen"
 	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/uax/bidi"
 	domdimen "github.com/npillmayer/w3c-dom/dimen"
-	"golang.org/x/net/html"
-	"golang.org/x/text/language"
-	ubidi "golang.org/x/text/unicode/bidi"
+	"github.com/npillmayer/w3c-dom/style/textstyle"
+	"github.com/npillmayer/w3c-dom/styledtree"
 )
 
 // Isolate supplies zero-byte bidi markup; it does not change source coordinates.
@@ -23,14 +21,11 @@ type Isolate struct {
 	Direction  bidi.Direction
 }
 
-func initialStyle() typestyle.Style {
-	return typestyle.Style{Family: "serif", EmSize: 12 * dimen.BP, Weight: 400, Slant: "normal", Color: "black", Language: "und", WhiteSpace: "normal", UnicodeBidi: "normal"}
-}
-
 // ResolvedStyles returns detached computed typography for a selected subtree and
-// its ancestors, without applying single-paragraph eligibility. Document layout
-// uses the same inheritance, relative-size and lang/dir rules as Extract. The
-// document must remain stable during this call; no font services are consulted.
+// its ancestors, without applying single-paragraph eligibility. Source CSS and
+// HTML text semantics are resolved by w3c-dom/style/textstyle. The document must
+// remain stable during this call; no font services are consulted. Line-height and
+// hyphens remain application policies, outside typography/style.Style.
 func (d *Document) ResolvedStyles(selected int) (map[int]typestyle.Style, error) {
 	if d == nil || selected < 0 || selected >= len(d.Nodes) {
 		return nil, fmt.Errorf("unknown DOM node %d", selected)
@@ -39,8 +34,6 @@ func (d *Document) ResolvedStyles(selected int) (map[int]typestyle.Style, error)
 }
 
 func (d *Document) resolvedStyles(selected int) (map[int]typestyle.Style, error) {
-	result := make(map[int]typestyle.Style, len(d.Nodes))
-	rootSize := initialStyle().EmSize
 	needed := make(map[int]bool)
 	for id := selected; id >= 0; id = d.Nodes[id].Parent {
 		needed[id] = true
@@ -53,254 +46,53 @@ func (d *Document) resolvedStyles(selected int) (map[int]typestyle.Style, error)
 		}
 	}
 	descendants(selected)
+	ids := make([]int, 0, len(needed))
+	nodes := make([]*styledtree.StyNode, 0, len(needed))
 	for _, n := range d.Nodes {
-		if !needed[n.ID] {
-			continue
+		if needed[n.ID] {
+			ids = append(ids, n.ID)
+			nodes = append(nodes, n.styled)
 		}
-		parent := initialStyle()
-		if n.Parent >= 0 {
-			parent = result[n.Parent]
-		}
-		s := parent
-		s.UnicodeBidi = "normal" // unicode-bidi is not inherited.
-		if n.Type == html.TextNode {
-			s = parent
-			result[n.ID] = s
-			continue
-		}
-		switch n.Name {
-		case "b", "strong":
-			s.Weight = 700
-		case "i", "em":
-			s.Slant = "italic"
-		case "pre":
-			s.WhiteSpace = "pre"
-		case "bdi":
-			s.Direction = d.firstStrong(n.ID, parent.Direction)
-			s.UnicodeBidi = "isolate"
-		}
-		for _, a := range n.Attributes {
-			switch a.Key {
-			case "lang":
-				tag, err := language.Parse(a.Val)
-				if err != nil {
-					return nil, fmt.Errorf("%s: invalid lang %q", n.Path, a.Val)
+	}
+	snapshots, err := textstyle.Resolve(nodes...)
+	if err != nil {
+		var source *textstyle.Error
+		if errors.As(err, &source) {
+			for _, n := range d.Nodes {
+				if n.styled.HTMLNode() == source.Node {
+					return nil, fmt.Errorf("%s: %w", n.Path, err)
 				}
-				s.Language = tag.String()
-			case "dir":
-				switch strings.ToLower(a.Val) {
-				case "ltr":
-					s.Direction = bidi.LeftToRight
-				case "rtl":
-					s.Direction = bidi.RightToLeft
-				case "auto":
-					s.Direction = d.firstStrong(n.ID, parent.Direction)
-				default:
-					return nil, fmt.Errorf("%s: unsupported dir %q", n.Path, a.Val)
-				}
-				s.UnicodeBidi = "isolate"
 			}
 		}
-		for _, key := range []string{"font-family", "font-size", "font-weight", "font-style", "color", "white-space", "direction", "unicode-bidi"} {
-			value, ok := n.styled.Styles().Property(key)
-			if !ok {
-				continue
-			}
-			v := strings.TrimSpace(string(value))
-			defaults := initialStyle()
-			// All properties here except unicode-bidi are inherited by default.
-			if v == "inherit" || (v == "unset" && key != "unicode-bidi") {
-				assignProperty(&s, parent, key)
-				continue
-			}
-			if v == "initial" || v == "unset" {
-				assignProperty(&s, defaults, key)
-				continue
-			}
-			var err error
-			switch key {
-			case "font-family":
-				if v == "" {
-					err = fmt.Errorf("empty font-family")
-				} else {
-					s.Family = v
-				}
-			case "font-size":
-				s.EmSize, err = resolveSize(v, parent.EmSize, rootSize)
-			case "font-weight":
-				switch v {
-				case "normal":
-					s.Weight = 400
-				case "bold":
-					s.Weight = 700
-				case "bolder":
-					if parent.Weight < 350 {
-						s.Weight = 400
-					} else if parent.Weight < 550 {
-						s.Weight = 700
-					} else {
-						s.Weight = 900
-					}
-				case "lighter":
-					if parent.Weight < 550 {
-						s.Weight = 100
-					} else if parent.Weight < 750 {
-						s.Weight = 400
-					} else {
-						s.Weight = 700
-					}
-				default:
-					s.Weight, err = strconv.Atoi(v)
-					if s.Weight < 1 || s.Weight > 1000 {
-						err = fmt.Errorf("weight must be in 1..1000")
-					}
-				}
-			case "font-style":
-				if v != "normal" && v != "italic" && v != "oblique" {
-					err = fmt.Errorf("unsupported font-style %q", v)
-				} else {
-					s.Slant = v
-				}
-			case "color":
-				if v == "currentcolor" {
-					s.Color = parent.Color
-				} else {
-					s.Color = v
-				}
-			case "white-space":
-				s.WhiteSpace = v
-			case "direction":
-				switch v {
-				case "ltr":
-					s.Direction = bidi.LeftToRight
-				case "rtl":
-					s.Direction = bidi.RightToLeft
-				default:
-					err = fmt.Errorf("unsupported direction %q", v)
-				}
-			case "unicode-bidi":
-				s.UnicodeBidi = v
-			}
-			if err != nil {
-				return nil, fmt.Errorf("%s: %s: %w", n.Path, key, err)
-			}
+		return nil, err
+	}
+	result := make(map[int]typestyle.Style, len(ids))
+	for i, s := range snapshots {
+		mapped, err := typographyStyle(s)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", d.Nodes[ids[i]].Path, err)
 		}
-		if n.Name == "html" {
-			rootSize = s.EmSize
-		}
-		result[n.ID] = s
+		result[ids[i]] = mapped
 	}
 	return result, nil
 }
-func assignProperty(s *typestyle.Style, from typestyle.Style, key string) {
-	switch key {
-	case "font-family":
-		s.Family = from.Family
-	case "font-size":
-		s.EmSize = from.EmSize
-	case "font-weight":
-		s.Weight = from.Weight
-	case "font-style":
-		s.Slant = from.Slant
-	case "color":
-		s.Color = from.Color
-	case "white-space":
-		s.WhiteSpace = from.WhiteSpace
-	case "direction":
-		s.Direction = from.Direction
-	case "unicode-bidi":
-		s.UnicodeBidi = from.UnicodeBidi
+
+func typographyStyle(s textstyle.Style) (typestyle.Style, error) {
+	// Keep the conversion explicit even though these libraries currently share
+	// 65536 DU per big point. In particular, khipu's PX/PT constants differ.
+	size := math.Round(float64(s.FontSize) * float64(dimen.BP) / float64(domdimen.BP))
+	if math.IsNaN(size) || math.IsInf(size, 0) || size < 1 || size >= float64(dimen.Fil) {
+		return typestyle.Style{}, fmt.Errorf("computed font-size is outside typography's finite range")
 	}
-}
-func resolveSize(v string, parent, root dimen.DU) (dimen.DU, error) {
-	v = strings.ToLower(strings.TrimSpace(v))
-	var value float64
-	keywords := map[string]float64{"xx-small": 6.75, "x-small": 7.5, "small": 9.75, "medium": 12, "large": 13.5, "x-large": 18, "xx-large": 24}
-	if points, ok := keywords[v]; ok {
-		value = points * float64(dimen.BP)
-	} else if v == "larger" {
-		value = float64(parent) * 1.2
-	} else if v == "smaller" {
-		value = float64(parent) / 1.2
-	} else {
-		units := []struct {
-			suffix string
-			scale  float64
-		}{{"rem", float64(root)}, {"em", float64(parent)}, {"%", float64(parent) / 100}}
-		found := false
-		for _, unit := range units {
-			if strings.HasSuffix(v, unit.suffix) {
-				n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(v, unit.suffix)), 64)
-				if err != nil {
-					return 0, err
-				}
-				value = n * unit.scale
-				found = true
-				break
-			}
-		}
-		if !found {
-			for _, unit := range []string{"px", "pt", "in", "mm", "cm"} {
-				if strings.HasSuffix(v, unit) {
-					absolute, err := domdimen.ParseAbsolute(strings.TrimSpace(strings.TrimSuffix(v, unit)), unit)
-					if err != nil {
-						return 0, err
-					}
-					// Both libraries use 65536 DU per big point; retain the explicit conversion.
-					value = float64(absolute) * float64(dimen.BP) / float64(domdimen.BP)
-					found = true
-					break
-				}
-			}
-			if !found {
-				return 0, fmt.Errorf("unsupported font-size %q (use px, pt, in, mm, cm, em, rem or %%)", v)
-			}
-		}
+	direction := bidi.LeftToRight
+	if s.Direction == textstyle.RightToLeft {
+		direction = bidi.RightToLeft
 	}
-	value = math.Round(value)
-	if math.IsNaN(value) || math.IsInf(value, 0) || value < 1 || value >= float64(dimen.Fil) {
-		return 0, fmt.Errorf("font-size must be positive and finite")
-	}
-	return dimen.DU(value), nil
-}
-func (d *Document) firstStrong(id int, fallback bidi.Direction) bidi.Direction {
-	var scan func(int) (bidi.Direction, bool)
-	scan = func(i int) (bidi.Direction, bool) {
-		// Descendants with independent HTML directionality do not supply the
-		// enclosing auto element's first strong character. The scan root itself
-		// must remain eligible, including when it has dir=auto or is a bdi.
-		if i != id {
-			n := d.Nodes[i]
-			if n.Name == "bdi" {
-				return fallback, false
-			}
-			for _, a := range n.Attributes {
-				if a.Key == "dir" {
-					switch strings.ToLower(a.Val) {
-					case "ltr", "rtl", "auto":
-						return fallback, false
-					}
-				}
-			}
-		}
-		for _, r := range d.Nodes[i].Text {
-			p, _ := ubidi.LookupRune(r)
-			switch p.Class() {
-			case ubidi.L:
-				return bidi.LeftToRight, true
-			case ubidi.R, ubidi.AL:
-				return bidi.RightToLeft, true
-			}
-		}
-		for _, child := range d.Nodes[i].Children {
-			if dir, ok := scan(child); ok {
-				return dir, true
-			}
-		}
-		return fallback, false
-	}
-	dir, _ := scan(id)
-	return dir
+	return typestyle.Style{
+		Family: s.Family, EmSize: dimen.DU(size), Weight: s.Weight,
+		Slant: s.Slant, Color: s.Color, Language: s.Language,
+		Direction: direction, WhiteSpace: s.WhiteSpace, UnicodeBidi: s.UnicodeBidi,
+	}, nil
 }
 
 // StyledText constructs a persistent text with explicitly assigned style ranges.

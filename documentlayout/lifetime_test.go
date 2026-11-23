@@ -323,7 +323,7 @@ func TestNestedResizeFailureRecoveryAndLifetime(t *testing.T) {
 					}
 					// Exercise the failed-attempt guard directly, never through a scheduler retry.
 					entry := d.groups[d.Groups()[1].GroupID]
-					_, repeat := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: preparedView{}})
+					_, repeat := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: realizedView{}})
 					if !errors.Is(repeat, khipu.ErrUnsupportedPolicy) || hits != 1 || len(i.groups) != 1 || len(i.started) != 2 {
 						t.Fatal("failed final callback was retried", repeat)
 					}

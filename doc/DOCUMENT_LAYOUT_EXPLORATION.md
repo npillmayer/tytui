@@ -102,8 +102,8 @@ is a separate callback that reuses private preparation and publishes no paragrap
 Before speculative final layout or repeated final requests are introduced, specify
 how the accepted result is selected; blindly overwriting the table is insufficient.
 
-This is implemented wiring. CSS core owns recursive nested atomic preparation;
-final callbacks receive read-only PreparedAtomicsView and UsedValuesView; measurement
+This is implemented wiring. CSS core owns recursive layout of nested atomic interiors;
+final callbacks receive read-only RealizedAtomicsView and UsedValuesView; measurement
 receives intrinsic bounds and resolved edges. No external
 AtomicSizer, []LineBox return, opaque paragraph payload or mutable node geometry
 mirror is used. Speculative/repeated final callbacks are explicitly rejected;

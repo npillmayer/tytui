@@ -68,9 +68,11 @@ a detached CSS geometry map; `Groups()` lists the source-order group identities;
 `Group(BoxID)` returns a detached `GroupResult` containing extracted `Input` and
 the concrete `paragraph.Result`. Its `Input.OwnerID` identifies the content origin
 for paragraph placement. Nested callbacks execute before containing callbacks,
-but retention is keyed by group BoxID, not callback order. Every prepared atomic
+but retention is keyed by group BoxID, not callback order. Every realized atomic
 BoxID is mapped through `AtomicSources` and placed exactly once, including zero
-sizes. Repeated callbacks fail explicitly; speculative layout is unsupported.
+sizes. `RealizedAtomicsView.Lookup` returns `RealizedAtomic` border dimensions
+for that invocation; reusable paragraph preparation remains separate. Repeated
+callbacks fail explicitly; speculative layout is unsupported.
 
 Frozen paragraphs and vlists are shared immutable objects. Mutable result
 envelopes, source/paint/layout slices and paragraph diagnostics are copied by
@@ -299,8 +301,10 @@ to one collapsed output space; omitted whitespace has zero output width. Atomic
 marker ranges are covered only by `AtomicSources`, never invented text-node bytes.
 Use both tables when accounting for output coverage.
 
-`htmlinput.Document.ResolvedStyles` supplies existing typography, relative font
-sizes, language and direction. `paragraphtext.Normalize` supplies the whitespace
+`htmlinput.Document.ResolvedStyles` supplies typography through the shared
+`w3c-dom/style/textstyle` resolver, preserving original ancestry for relative font
+sizes, language and direction before detachment. Its compatibility facade maps
+DOM DU and direction values explicitly; application policy remains here. `paragraphtext.Normalize` supplies the whitespace
 transform, and `htmlinput` supplies isolate markup construction. The paragraph
 extractor shares normalized display resolution; extraction and replay data
 formats are unchanged.

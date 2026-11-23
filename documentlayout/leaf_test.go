@@ -2,8 +2,11 @@ package documentlayout_test
 
 import (
 	"bytes"
+	"errors"
+	domstyle "github.com/npillmayer/w3c-dom/style"
 	"strings"
 	"testing"
+	"tytui/htmlinput"
 
 	"github.com/npillmayer/typography/glyphing/paragraph"
 
@@ -75,7 +78,6 @@ func TestDiagnosticLeafRejectsAmbiguousInput(t *testing.T) {
 		`style="width:20px;height:10px"`,
 		`data-tytui-leaf="rectangle" style="height:10px"`,
 		`data-tytui-leaf="rectangle" style="width:20px"`,
-		`data-tytui-leaf="rectangle" style="width:20px;height:-1px"`,
 		`data-tytui-leaf="rectangle" src="missing.png" style="width:20px;height:10px"`,
 		`data-tytui-leaf="rectangle" style="display:block;width:20px;height:10px"`,
 	} {
@@ -83,6 +85,9 @@ func TestDiagnosticLeafRejectsAmbiguousInput(t *testing.T) {
 		if d, err := documentlayout.Build(input, id); err == nil || d != nil {
 			t.Fatal("accepted unsupported leaf", attrs)
 		}
+	}
+	if d, err := htmlinput.Parse("negative-leaf.html", strings.NewReader(`<div><img data-tytui-leaf="rectangle" style="width:20px;height:-1px"></div>`)); d != nil || !errors.Is(err, domstyle.ErrInvalidValue) {
+		t.Fatal("accepted negative leaf height before cascade", d, err)
 	}
 	input, id := parse(t, `<div id="root"><img data-tytui-leaf="rectangle" style="width:20px;height:10px"></div>`)
 	if _, err := input.Extract(id); err == nil {

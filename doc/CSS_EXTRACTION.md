@@ -13,7 +13,7 @@ result snapshots clone source, style, and isolate slices.
 Supported properties are family, size, weight, slant, color, language (HTML lang),
 direction, white-space, and normal/isolate unicode-bidi. Relative sizes resolve
 against each element's parent; rem uses the HTML root. CSS px is 0.75 big points,
-CSS pt is one big point. Supported size units are px, pt, in, mm, cm, em, rem, and percent,
+CSS pt is one big point. Supported size units are px, pt, pc, in, mm, cm, q, em, rem, and percent,
 plus standard size keywords. Initial medium is 16px. CSS inherit, initial, and
 unset are supported. Basic bold/italic tags supply defaults. Invalid or
 unsupported values on the selected subtree or its ancestors return errors.
@@ -109,10 +109,21 @@ text-edit detachment, and frozen history.
 blank lines, multibyte offsets, NBSP, omitted whitespace, and frozen source text
 under both breakers with synthetic and OpenType fonts.
 
+Source text-style resolution now belongs to `w3c-dom/style/textstyle`
+(DOM-CONT-01 / TY-CONT-01). `htmlinput.ResolvedStyles` keeps its public map of
+`typography/style.Style`, selecting nodes and mapping detached DOM snapshots to
+typography values. It explicitly converts scaled big points and direction enums.
+Relative/root sizes, weights, checked foreground/currentcolor, CSS-wide keywords,
+HTML lang/dir/bdi and emphasis defaults all use the shared resolver. Its structured
+source errors retain their causes and gain the existing HTML node path here.
+Line-height and hyphens are retained by the shared service but stay outside the
+compatibility typography struct; document layout still imposes its own policies.
+
 Absolute font-size magnitudes are parsed by w3c-dom's `dimen.ParseAbsolute`,
 including checked fractional scaling. Tytui converts its scaled-big-point result
 to khipu DU and enforces positive finite font sizes. Relative em/rem/percent,
-keywords, parent/root computation, and inherited computed sizes remain local.
+keywords, parent/root computation, and inherited computed sizes now belong to
+the shared DOM resolver.
 Non-CSS bp/sp, unitless sizes, and unsupported relative units remain rejected.
 Display decisions use `htmlinput.Document.Display`, delegating to w3c-dom's
 `css.GetDisplay` for normalized values, HTML defaults and inherit/initial/unset.
@@ -122,3 +133,9 @@ remain excluded. The supported paragraph/inline tag allowlists are independent
 eligibility constraints. Visibility checks propagate display resolution errors
 with their DOM locator, including unsupported cascade rollback. Raw resolved
 property spelling remains available through `Document.Property` for inspection.
+
+Checked box/paint declaration values are inspected before cascade reduction,
+including losing and nonmatching declarations. Invalid values now fail Parse
+instead of silently becoming a default before Build can reject them. The DOM's
+black initial foreground and automatic minimum-size defaults are reflected in
+inspection and document policy. Display keeps its tested permissive fallback.

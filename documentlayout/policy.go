@@ -97,9 +97,11 @@ func boxStyle(d *htmlinput.Document, id int, display box.Display, s typestyle.St
 	result.WhiteSpace = box.WhiteSpaceNormal
 	result.FontSizePx = float32(float64(s.EmSize) / float64(dimen.BP) * 4 / 3)
 	get := func(key string) (string, error) { return d.Property(id, key) }
+	// Automatic minimum sizes are zero in this normal-flow profile; the DOM
+	// now reports the CSS initial auto rather than its former none sentinel.
 	for _, policy := range []struct{ key, want string }{
 		{"line-height", "normal"}, {"float", "none"}, {"position", "static"}, {"height", "auto"},
-		{"min-width", "none"}, {"max-width", "none"}, {"min-height", "none"}, {"max-height", "none"},
+		{"min-width", "auto"}, {"max-width", "none"}, {"min-height", "auto"}, {"max-height", "none"},
 		{"word-spacing", "normal"}, {"letter-spacing", "normal"}, {"word-break", "normal"}, {"overflow-wrap", "normal"},
 	} {
 		if leaf && policy.key == "height" {

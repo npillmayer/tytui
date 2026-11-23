@@ -121,7 +121,7 @@ func TestInvocationPreparationMeasureThenLayout(t *testing.T) {
 			if !reflect.DeepEqual(parent.Input, p.input) {
 				t.Fatal("published accessors alias preparation")
 			}
-			_, err = i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: preparedView{}})
+			_, err = i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: realizedView{}})
 			if !errors.Is(err, khipu.ErrUnsupportedPolicy) {
 				t.Fatal("repeated final callback accepted", err)
 			}
@@ -153,7 +153,7 @@ func TestPreparationRejectsForeignIdentityOnMissAndHit(t *testing.T) {
 			if p != nil || !errors.Is(err, contracts.ErrIllegalArguments) {
 				t.Fatal("accepted foreign preparation request", p, err)
 			}
-			if _, err := i.LayoutInline(box.InlineRequest{Group: req.group, OwnerID: req.owner, Used: usedView{}, Atomics: preparedView{}}); !errors.Is(err, contracts.ErrIllegalArguments) {
+			if _, err := i.LayoutInline(box.InlineRequest{Group: req.group, OwnerID: req.owner, Used: usedView{}, Atomics: realizedView{}}); !errors.Is(err, contracts.ErrIllegalArguments) {
 				t.Fatal("accepted foreign final request", err)
 			}
 		}
@@ -239,7 +239,7 @@ func TestPreparationFailureDoesNotPublish(t *testing.T) {
 func TestFailedFinalCallbackKeepsPreparationButRejectsRepeat(t *testing.T) {
 	i := boundaryInvocation(t)
 	entry := i.document.groups[i.document.order[0].GroupID]
-	request := box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 100, Used: usedView{}, Atomics: preparedView{}}
+	request := box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, ContentWidth: 100, Used: usedView{}, Atomics: realizedView{}}
 	if _, err := i.LayoutInline(request); !errors.Is(err, contracts.ErrIllegalArguments) {
 		t.Fatal("missing atomic dimensions accepted", err)
 	}
@@ -249,7 +249,7 @@ func TestFailedFinalCallbackKeepsPreparationButRejectsRepeat(t *testing.T) {
 	}
 	id := p.input.AtomicSources[0].BoxID
 	request.Used = usedView{id: {}}
-	request.Atomics = preparedView{id: {BoxID: id, BorderWidth: 10, BorderHeight: 10}}
+	request.Atomics = realizedView{id: {BoxID: id, BorderWidth: 10, BorderHeight: 10}}
 	if _, err := i.LayoutInline(request); !errors.Is(err, khipu.ErrUnsupportedPolicy) {
 		t.Fatal("repeated failed final callback accepted", err)
 	}

@@ -4,6 +4,7 @@ package htmlinput
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -121,6 +122,17 @@ func ParseWithCSS(name string, r io.Reader, additionalCSS string) (*Document, er
 	css := cssom.NewCSSOM(nil)
 	validate := func(declarations []*dcss.Declaration) error {
 		for _, decl := range declarations {
+			// Checked DOM values must fail before the permissive cascade drops
+			// an invalid declaration and substitutes an initial/inherited value.
+			// Inspect the original value tokens: douceur may leave !important
+			// followed by a comment in Value. Display intentionally retains
+			// the application's tested permissive CSS fallback behavior.
+			_, diagnostics := cssom.InspectInlineStyle(decl.Property + ":" + decl.Value)
+			for _, diagnostic := range diagnostics {
+				if errors.Is(diagnostic.Err, style.ErrInvalidValue) {
+					return diagnostic
+				}
+			}
 			properties, err := style.SplitCompoundProperty(decl.Property, style.Property(decl.Value))
 			if err != nil {
 				properties = []style.KeyValue{{Key: decl.Property, Value: style.Property(decl.Value)}}

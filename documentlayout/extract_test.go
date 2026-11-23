@@ -14,6 +14,7 @@ import (
 	"github.com/npillmayer/khipu/contracts"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/uax/bidi"
+	domstyle "github.com/npillmayer/w3c-dom/style"
 	"golang.org/x/net/html"
 
 	"tytui/documentlayout"
@@ -382,9 +383,11 @@ func TestUnsupportedDocumentPolicies(t *testing.T) {
 
 func TestMalformedGeometryAndBidiRanges(t *testing.T) {
 	for _, style := range []string{"width:-1px", "width:NaNpx", "padding:-1px", "width:1e100px", "border-style:unknown"} {
-		input, id := parse(t, `<div id="root" style="`+style+`">x</div>`)
-		if d, err := documentlayout.Build(input, id); d != nil || !errors.Is(err, contracts.ErrIllegalArguments) {
-			t.Fatal(style, d, err)
+		// The DOM now checks these values before cascade reduction. The
+		// adapter rejects them at parse time instead of losing the declaration.
+		input, err := htmlinput.Parse("invalid.html", strings.NewReader(`<div id="root" style="`+style+`">x</div>`))
+		if input != nil || !errors.Is(err, domstyle.ErrInvalidValue) {
+			t.Fatal(style, input, err)
 		}
 	}
 	d, _, _ := build(t, `<div id="root">é</div>`)

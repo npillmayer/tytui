@@ -135,7 +135,7 @@ func TestMeasureInlineReuseAndRequestValidation(t *testing.T) {
 	if !reflect.DeepEqual(retained, after) {
 		t.Fatal("retained result depends on measurement views")
 	}
-	if _, err := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: preparedView{}}); !errors.Is(err, khipu.ErrUnsupportedPolicy) {
+	if _, err := i.LayoutInline(box.InlineRequest{Group: entry.node, OwnerID: entry.OwnerID, Used: usedView{}, Atomics: realizedView{}}); !errors.Is(err, khipu.ErrUnsupportedPolicy) {
 		t.Fatal("measurement weakened final-callback guard", err)
 	}
 }

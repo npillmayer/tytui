@@ -2,6 +2,8 @@ package htmlinput
 
 import (
 	"github.com/npillmayer/khipu/dimen"
+	domdimen "github.com/npillmayer/w3c-dom/dimen"
+	"github.com/npillmayer/w3c-dom/style/textstyle"
 	"strings"
 	"testing"
 )
@@ -24,7 +26,7 @@ func TestCSSAbsoluteFontSizes(t *testing.T) {
 		})
 	}
 	for _, v := range []string{"0pt", "-1px", "32768pt", "1e100px", "NaNpt", "1bp", "12", "2vw"} {
-		if _, err := resolveSize(v, 12*dimen.BP, 12*dimen.BP); err == nil {
+		if _, err := textstyle.ResolveFontSize(v, 12*domdimen.BP, 12*domdimen.BP); err == nil {
 			t.Errorf("accepted %s", v)
 		}
 	}

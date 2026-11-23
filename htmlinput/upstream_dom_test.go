@@ -16,7 +16,7 @@ func TestUpstreamPropertyInspection(t *testing.T) {
 	}{
 		{nodeNamed(d, "span"), "display", "inline"},
 		{nodeNamed(d, "span"), "font-family", "Example"},
-		{nodeNamed(d, "span"), "color", "default"},
+		{nodeNamed(d, "span"), "color", "black"},
 		{nodeNamed(d, "i"), "font-family", "serif"},
 		{0, "font-family", "serif"},
 	} {
