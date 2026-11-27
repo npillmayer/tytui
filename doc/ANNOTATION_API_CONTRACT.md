@@ -205,11 +205,11 @@ retain the current conservative separation of feature-bearing spans. Unsupported
 actual typography boundaries inside graphemes remain errors; annotation boundaries
 inside those same graphemes are valid.
 
-During migration, convert legacy `Style.Color`/`PaintSpan` into foreground entries
-once at the input adapter. Reject simultaneously supplied legacy color and explicit
-foreground entries until an explicit override mode exists; avoid two authorities.
-Preserve legacy style values for inspection/replay. New preparation uses only the
-canonical annotation set for rendering. Older replay modes retain their existing
+If this annotation design is implemented, convert document `Style.Color`/`PaintSpan`
+into foreground entries once at the input adapter. Reject simultaneously supplied
+document color and explicit foreground entries until an explicit override mode
+exists; avoid two authorities. Preserve document style values for inspection/replay.
+Preparation under this proposal uses only the canonical annotation set for rendering. Older replay modes retain their existing
 style-boundary or glyph-boundary implementations unchanged.
 
 ## Extraction source correspondence

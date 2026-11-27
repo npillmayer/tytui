@@ -63,7 +63,7 @@ const (
 	StageInput     Stage = "input"
 	StageFonts     Stage = "fonts"
 	StageParagraph Stage = "paragraph"
-	StageEncode    Stage = "encode"
+	StagePrepare   Stage = "prepare"
 	StageBreak     Stage = "break"
 	StageFreeze    Stage = "freeze"
 	StageAssemble  Stage = "assemble"
@@ -270,16 +270,21 @@ func Run(input Input) (*Result, error) {
 		lineLayout = input.LineLayout.Clone()
 	}
 	input.LineLayout = lineLayout.Clone()
-	completed, err := parlayout.Run(parlayout.Input{Text: text, Direction: input.Direction, Markup: markup}, parlayout.Params{
+	prepared, err := parlayout.Prepare(parlayout.Input{Text: text, Direction: input.Direction, Markup: markup},
+		khipu.PrepareOptions{Hyphenation: khipu.ExplicitHyphenation}, config)
+	if err != nil {
+		return fail(StagePrepare, err)
+	}
+	completed, err := prepared.Layout(parlayout.LayoutRequest{Params: parlayout.Params{
 		Constraints: parlayout.Constraints{Width: input.Width}, Breaker: parlayout.Breaker(input.Breaker),
 		Assembly: assembly, LineLayout: lineLayout,
-	}, config)
+	}})
 	if err != nil {
 		var stageErr *parlayout.Error
 		if errors.As(err, &stageErr) {
 			return fail(Stage(stageErr.Stage), stageErr.Err)
 		}
-		return fail(StageEncode, err)
+		return fail(StagePrepare, err)
 	}
 
 	return &Result{
@@ -290,7 +295,7 @@ func Run(input Input) (*Result, error) {
 			// is published. VList exposes successful assembly independently.
 			{StageInput, fmt.Sprintf("Accepted %d UTF-8 bytes", len(input.Text))},
 			{StageParagraph, paragraphDiagnostic},
-			{StageEncode, fmt.Sprintf("Encoded %d knots with the %s backend", completed.EncodedKnots, backend)},
+			{StagePrepare, fmt.Sprintf("Encoded %d knots with the %s backend", completed.EncodedKnots, backend)},
 			{StageBreak, fmt.Sprintf("Selected %d %s line breaks", completed.BreakCount, input.Breaker)},
 			{StageFreeze, fmt.Sprintf("Froze %d lines", completed.Frozen.LineCount())},
 		},

@@ -89,8 +89,8 @@ and matching `Discovery`. Measurements and layouts share complete discovered
 replacement batches. Each layout binds copied atomic advances and selects an
 independent immutable `Tikray`; freezing uses that trial's captured geometry.
 Applications continue to call `Prepare`, `Prepared.MeasureIntrinsic`,
-`Prepared.Layout`, `Prepared.StartFlow` and `Continuation.Fit`, without handling
-these private engine objects or exposing a public speculative-trial API.
+`Prepared.Layout`, `Prepared.Trial` and `Trial.FitPrefixes`. Height-only frame
+changes use `PrefixFit.Refit`; changed widths use exact selected checkpoints.
 
 Keep preparation invocation-local and serialize calls sharing a mapper/services.
 Final child callbacks release their preparation. Frame flow retains root

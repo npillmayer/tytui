@@ -88,7 +88,7 @@ func (r *FlowResult) SurroundingMargins() SurroundingMargins {
 
 // LayoutFlow flows one direct paragraph group of the selected root through a
 // finite ordered frame list. Only fixed-width opaque inline children are admitted.
-// CSS schedules the single initial layout; subsequent frames use paragraph.Fit.
+// CSS schedules the single initial layout; subsequent frames select trial prefixes.
 // No-progress frames are skipped once, and exhaustion returns an explicit frozen
 // remainder. Errors return nil. Working state is released on every
 // exit, including incomplete flow. There is no document-wide preparation cache.
@@ -109,7 +109,8 @@ func (d *Document) LayoutFlow(request FlowRequest, config Config) (*FlowResult, 
 type flowInvocation struct {
 	group box.BoxID
 	width dimen.DU
-	token *paragraph.Continuation
+	trial *paragraph.Trial
+	fit   *paragraph.PrefixFit
 }
 
 func (d *Document) flowInvocation(request FlowRequest, config Config) (*invocation, []FlowFrame, error) {
@@ -177,45 +178,74 @@ func frameDU(px float64, signed bool) (dimen.DU, error) {
 func (i *invocation) releaseFlow() {
 	clear(i.prepared)
 	if i.flow != nil {
-		i.flow.token = nil
+		i.flow.trial, i.flow.fit = nil, nil
 	}
 }
 
 func (i *invocation) finishFlow(source *Result, frames []FlowFrame) (*FlowResult, error) {
 	defer i.releaseFlow()
-	if i.flow.token == nil {
-		return nil, invalid("missing initial flow token")
+	if i.flow.fit == nil {
+		return nil, invalid("missing initial prefix fit")
 	}
-	out := &FlowResult{source: source, group: i.flow.group, remainder: i.flow.token.Remainder()}
+	out := &FlowResult{source: source, group: i.flow.group, remainder: i.flow.fit.Remainder()}
 	for _, frame := range frames {
 		record := FrameResult{Frame: frame}
 		if !out.complete {
 			record.Attempted = true
+			record.Reused = true
 			width, _ := frameDU(frame.Width, false)
-			fit, err := i.flow.token.Fit(paragraph.Frame{Width: width, Height: frame.Height * .75})
+			height := frame.Height * .75
+			if width != i.flow.width && len(out.remainder.Lines()) != 0 {
+				// Select zero new lines to certify the already consumed prefix only.
+				prior, err := i.flow.fit.Select(0)
+				if err != nil {
+					return nil, err
+				}
+				request := i.flow.trial.Inputs()
+				request.Params.Constraints.Width = width
+				request.Params.Breaker = paragraph.FirstFit
+				trial, err := i.prepared[i.flow.group].paragraph.Trial(paragraph.TrialRequest{Layout: request, Prefix: prior.Checkpoint()})
+				if err != nil {
+					return nil, err
+				}
+				fit, err := trial.FitPrefixes(height)
+				if err != nil {
+					return nil, err
+				}
+				i.flow.trial, i.flow.fit, i.flow.width = trial, fit, width
+				record.Reused = false
+			} else {
+				fit, err := i.flow.fit.Refit(0, height)
+				if err != nil {
+					return nil, err
+				}
+				i.flow.fit = fit
+			}
+			choice := i.flow.fit.Prefixes()[0]
+			selected, err := i.flow.fit.Select(choice.Lines)
 			if err != nil {
 				return nil, err
 			}
-			record.Fragment, record.Status, record.Reused, record.Breaker = fit.Placed, fit.Status, fit.Reused, fit.Breaker
-			span := fit.Placed.Range()
-			for _, line := range fit.Overfull {
-				if line >= span.Start && line < span.End {
-					record.Overfull = append(record.Overfull, line)
+			tail, err := i.flow.fit.Refit(choice.Lines, 0)
+			if err != nil {
+				return nil, err
+			}
+			record.Fragment, record.Status = selected.Fragment(), choice.Status
+			record.Breaker = i.flow.trial.Inputs().Params.Breaker
+			for _, line := range record.Fragment.Lines() {
+				if line.Horizontal.Width > line.Horizontal.TargetWidth {
+					record.Overfull = append(record.Overfull, line.OriginalIndex)
 				}
 			}
-			out.remainder = fit.Remainder
-			out.complete = fit.Continuation == nil
-			i.flow.token = fit.Continuation
+			out.remainder, out.complete = tail.Remainder(), choice.Status == paragraph.FitComplete
+			i.flow.fit = tail
 			if out.complete {
-				delete(i.prepared, i.flow.group)
+				i.releaseFlow()
 			}
-			i.trace(fmt.Sprintf("flow frame=%s reused=%t lines=%d status=%v suffix=%s overflow=%v", frame.ID, record.Reused, len(fit.Placed.Lines()), record.Status, record.Breaker, record.Overfull))
+			i.trace(fmt.Sprintf("flow frame=%s reused=%t lines=%d status=%v suffix=%s overflow=%v", frame.ID, record.Reused, len(record.Fragment.Lines()), record.Status, record.Breaker, record.Overfull))
 		}
 		out.frames = append(out.frames, record)
 	}
-
-	// Exhaustion ends this bounded invocation too: only the frozen tail escapes.
-	i.releaseFlow()
 	return out, nil
 }
 

@@ -371,8 +371,8 @@ out, err := paragraph.Run(ctx, paragraph.Input{
 `bidi.OutOfLineBidiMarkup` callback. No DOM types are required: a non-DOM caller
 can supply zero-byte isolate events in paragraph byte coordinates directly. Text
 is not normalized, projected or itemized again. Its exact styles, including M's
-private relative-feature domains and legacy boundaries, reach the resolver intact.
-Text/style values and markup must remain stable during Run. X/application owns
+private relative-feature domains and required shaping boundaries, reach the
+resolver intact. Text/style values and markup must remain stable during Run. X/application owns
 normalization, paragraph selection and any mapping back to DOM or original text.
 No separate prepared-Paragraph overload is needed for this first public boundary.
 

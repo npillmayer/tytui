@@ -52,7 +52,7 @@ func TestFlowInvocationDispatchAndRelease(t *testing.T) {
 		before := *calls
 		released := false
 		i.config.Trace = func(s string) {
-			if strings.Contains(s, "flow frame=") && i.flow.token == nil {
+			if strings.Contains(s, "flow frame=") && i.flow.fit == nil {
 				released = true
 				if len(i.prepared) != 0 {
 					t.Error("completion retained preparation")
@@ -63,7 +63,7 @@ func TestFlowInvocationDispatchAndRelease(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !out.Complete() || !released || i.flow.token != nil || len(i.prepared) != 0 || *calls != before {
+		if !out.Complete() || !released || i.flow.fit != nil || len(i.prepared) != 0 || *calls != before {
 			t.Fatal("lifecycle or base-service work", calls, before)
 		}
 		if !out.frames[0].Reused || (widths[1] == 100) != out.frames[1].Reused {

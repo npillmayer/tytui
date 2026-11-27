@@ -251,8 +251,8 @@ Immutable resource storage and the OpenType backend now live in
 and `typography/render/adapter/opentype` packages. The workbench
 `fontbackend` forwarding package has been removed. Parser, identity, fallback and proof
 behavior are unchanged. The backend-independent paragraph engine is
-`typography/glyphing/paragraph.Run`; pipeline.Run wires the selected backend and prepares
-its input. The former `pipeline/internal/layout` package is removed.
+`typography/glyphing/paragraph.Prepare`; pipeline.Run wires the selected backend and prepares
+its input, then calls `Prepared.Layout`. The former `pipeline/internal/layout` package is removed.
 
 The `glyphing.StyleMapper` in `typography/glyphing` receives already loaded fonts: `SelectedFonts`
 contains a closed table of `FaceEntry` values plus default, style-rule and ordered
@@ -299,10 +299,10 @@ snapshot of logical color spans. `Result.PaintSpans()` returns a detached copy.
 Document colors remain in the existing inspection/replay fields, so the replay
 format retains source colors independently of glyph-color assignment.
 
-The headless `typography/glyphing/paragraph.Run` API consumes prepared `styled.Text`, base
+The headless `typography/glyphing/paragraph.Prepare` API consumes prepared `styled.Text`, base
 direction and zero-byte bidi markup, with explicit width/breaker/assembly parameters
-and injected `khipu.Config` services. It prepares bidi levels, encodes, breaks,
-freezes and assembles CSS line boxes. Frozen-only paragraph.Assemble and
+and injected `khipu.Config` services. Preparation resolves bidi and shapes base
+text; `Prepared.Layout` binds, breaks, freezes and assembles CSS line boxes. Frozen-only paragraph.Assemble and
 compatibility assembly are removed: CSS assembly needs source styles and explicit
 strut defaults. Completed results expose detached placements via Result.VList();
 rendering consumes those placements without remeasuring line metrics.

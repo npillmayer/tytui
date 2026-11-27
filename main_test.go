@@ -183,7 +183,7 @@ func TestPasteAndResultScrolling(t *testing.T) {
 func TestFailureAndQuit(t *testing.T) {
 	m := initialModel()
 	m.run = func(_ pipeline.Input) (*pipeline.Result, error) {
-		return nil, &pipeline.StageError{Stage: pipeline.StageEncode, Err: errors.New("test backend error")}
+		return nil, &pipeline.StageError{Stage: pipeline.StagePrepare, Err: errors.New("test backend error")}
 	}
 	m, cmd := updateModel(m, runKey())
 	m = finishCommand(m, cmd)

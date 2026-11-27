@@ -32,16 +32,7 @@ func TestInheritedStyleSpans(t *testing.T) {
 	if a.Style.Language != "he" || b.Style.Color != "navy" || b.Style.Weight != 700 || b.Style.Slant != "italic" || c.Style.Weight != 400 {
 		t.Fatalf("inheritance %v", e.Styles)
 	}
-	text, err := e.StyledText()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, span := range e.Styles {
-		value, _, err := text.StyleAt(span.Start)
-		if err != nil || !span.Style.Equals(value) {
-			t.Fatalf("style at byte %d: %v %v", span.Start, value, err)
-		}
-	}
+
 }
 func TestCSSCascadeRelevantProperties(t *testing.T) {
 	e := extractP(t, `<style>p {color:red;font-size:10px} #chosen {color:blue;font-weight:bold}</style><p id="chosen" style="color:green">word</p>`)
@@ -184,7 +175,7 @@ func TestStyledHTMLFixture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = e.StyledText(); err != nil {
+			if err = e.Validate(e.Text); err != nil {
 				t.Fatal(err)
 			}
 			count++

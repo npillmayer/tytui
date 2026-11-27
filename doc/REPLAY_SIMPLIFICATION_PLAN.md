@@ -153,9 +153,9 @@ and collapse policy-specific entry points into the normal APIs.
 
 Preserve coalescing based on resolved shaping values, grapheme handling, bidi
 boundaries, soft-hyphen context, and the feature-domain machinery. In particular,
-`TypographyStyle.domain` also protects feature origins: it is not purely legacy
-state and must not be deleted indiscriminately. Keep `PaintSpan` and separate
-renderer paint input; do not move color back into typesetter styles.
+`TypographyStyle.domain` preserves relative feature origins across shaping
+fragments and must remain part of projected style identity. Keep `PaintSpan`
+and separate renderer paint input; do not move color back into typesetter styles.
 
 Update `pipeline`, document adapters, proof construction and tests to use the
 single behavior. Remove replay-driven restrictions on successful diagnostic prose.

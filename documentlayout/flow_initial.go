@@ -1,19 +1,23 @@
 package documentlayout
 
 import (
+	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/typography/glyphing/paragraph"
 	"github.com/npillmayer/typography/layout"
 )
 
-// Capture the token during the one CSS final callback. Its initial range is the
-// complete paragraph, so republish those same records as a VList for the existing
-// CSS summary/provenance path. No second layout, freeze or assembly occurs.
-func (i *invocation) startFlow(p *preparedGroup, request paragraph.LayoutRequest) (*paragraph.Result, error) {
-	token, err := p.paragraph.StartFlow(request)
+// Capture the initial trial and assembled prefix set during the single CSS
+// callback. Republish the same frozen records without a second layout/assembly.
+func (i *invocation) captureFlow(p *preparedGroup, request paragraph.LayoutRequest) (*paragraph.Result, error) {
+	trial, err := p.paragraph.Trial(paragraph.TrialRequest{Layout: request})
 	if err != nil {
 		return nil, err
 	}
-	f := token.Remainder()
+	fit, err := trial.FitPrefixes((dimen.Fil - 1).Points())
+	if err != nil {
+		return nil, err
+	}
+	f := fit.Remainder()
 	lines := make([]layout.Line, len(f.Lines()))
 	for j, line := range f.Lines() {
 		lines[j] = line.Line
@@ -22,6 +26,6 @@ func (i *invocation) startFlow(p *preparedGroup, request paragraph.LayoutRequest
 	if err != nil {
 		return nil, err
 	}
-	i.flow.token = token
+	i.flow.trial, i.flow.fit = trial, fit
 	return &paragraph.Result{Frozen: f.Frozen(), VList: v}, nil
 }

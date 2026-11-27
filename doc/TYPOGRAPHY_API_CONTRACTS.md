@@ -589,18 +589,18 @@ outside font/shaping remain P's responsibility.
 Modern equivalent typography coalesces across color differences. Nonempty relative
 feature domains retain explicit boundaries even when their colors are identical.
 Private domain identities preserve feature origins, not historical paint boundaries.
-Document Style.Equals
-and serialized document fields remain unchanged. CoalesceStyles remains a low-level
-compatibility grouping API; use ProjectStyles to build typesetter input safely.
+Document Style.Equals includes paint; document fields retain source values for
+inspection and rendering. CoalesceStyles groups document spans by resolved
+shaping equivalence; use ProjectStyles to produce paint-free typesetter styles.
 
 Pipeline.Run retains an independent `[]typography.PaintSpan` snapshot for rendering.
 Result.PaintSpans returns detached logical-byte spans. BuildGlyphProof reads this
 snapshot, not Input.Source/Styles, so changing inspection data cannot recolor frozen
 output. Color validation, black defaults for unstyled input, logical-anchor selection,
 RTL visual traversal, and supported soft-hyphen replacement mapping are unchanged.
-Original Input.Source/Styles remain the inspection and replay representation, not
-typesetter styles. Extraction.StyledText remains a document-style compatibility
-helper; the pipeline no longer uses it to prepare typesetter input.
+Original Input.Source/Styles retain document values for inspection and replay.
+The pipeline constructs typesetter input through projection and itemization,
+keeping paint separate.
 
 Replay version 4 rebuilds the separate renderer snapshot from document colors.
 The removal of legacy APIs did not change that format or resource identities. Callers must continue treating a

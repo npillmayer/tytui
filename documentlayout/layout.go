@@ -133,7 +133,7 @@ func (i *invocation) LayoutInline(request box.InlineRequest) (box.InlineResult, 
 		if width != i.flow.width {
 			return fail(unsupported("first frame width does not match CSS paragraph content width"))
 		}
-		result, err = i.startFlow(prepared, layoutRequest)
+		result, err = i.captureFlow(prepared, layoutRequest)
 	} else {
 		result, err = prepared.paragraph.Layout(layoutRequest)
 	}

@@ -219,19 +219,33 @@ func TestFragmentProofDifferentOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := p.StartFlow(paragraph.LayoutRequest{Params: paragraph.Params{Constraints: paragraph.Constraints{Width: 60 * dimen.BP}, Breaker: paragraph.FirstFit, Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: g.Input.LineLayout.Clone()}, Horizontal: &paragraph.HorizontalLayout{}})
+	request := paragraph.LayoutRequest{Params: paragraph.Params{Constraints: paragraph.Constraints{Width: 60 * dimen.BP}, Breaker: paragraph.FirstFit, Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: g.Input.LineLayout.Clone()}, Horizontal: &paragraph.HorizontalLayout{}}
+	trial, err := p.Trial(paragraph.TrialRequest{Layout: request})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := c.Fit(paragraph.Frame{Width: 60 * dimen.BP, Height: 15})
-	if err != nil || first.Continuation == nil {
+	fit, err := trial.FitPrefixes(15)
+	if err != nil {
 		t.Fatal(err)
 	}
-	last, err := first.Continuation.Fit(paragraph.Frame{Width: 30 * dimen.BP, Height: 1000})
-	if err != nil || last.Continuation != nil || last.Placed.Frozen() == first.Placed.Frozen() {
+	first, err := fit.Select(fit.Prefixes()[0].Lines)
+	if err != nil || first.Checkpoint() == nil {
+		t.Fatal(err)
+	}
+	request.Params.Constraints.Width = 30 * dimen.BP
+	trial, err = p.Trial(paragraph.TrialRequest{Layout: request, Prefix: first.Checkpoint()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fit, err = trial.FitPrefixes(1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := fit.Select(fit.Prefixes()[0].Lines)
+	if err != nil || last.Checkpoint() != nil || last.Fragment().Frozen() == first.Fragment().Frozen() {
 		t.Fatal("needs completed multiple owners", err)
 	}
-	places := []documentlayout.PositionedFragment{{GroupID: g.Input.GroupID, Fragment: first.Placed}, {GroupID: g.Input.GroupID, Fragment: last.Placed, FrameOrigin: render.Point{X: 200, Y: 50}, Offset: render.Point{X: 2, Y: 3}}}
+	places := []documentlayout.PositionedFragment{{GroupID: g.Input.GroupID, Fragment: first.Fragment()}, {GroupID: g.Input.GroupID, Fragment: last.Fragment(), FrameOrigin: render.Point{X: 200, Y: 50}, Offset: render.Point{X: 2, Y: 3}}}
 	proof, err := documentlayout.BuildFragmentProof(r, places, cells())
 	if err != nil {
 		t.Fatal(err)

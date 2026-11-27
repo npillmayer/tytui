@@ -31,7 +31,7 @@ its root resolver, style, fontresource, discovery, render and adapter packages a
 
 | Proposed package | Role and allowed dependencies |
 | --- | --- |
-| `typography/style` | Shared font requests and shaping/layout values. Document color fields remain for compatibility; M projects color-free typesetter values and rendering properties bypass layout. Depends on cords only as needed to satisfy its style interface, plus existing unit/language types; no DOM, UI callbacks, fontfind, or concrete OpenType types. |
+| `typography/style` | Shared font requests and shaping/layout values. Document color fields retain paint for inspection and rendering; M projects color-free typesetter values and rendering properties bypass layout. Depends on cords only as needed to satisfy its style interface, plus existing unit/language types; no DOM, UI callbacks, fontfind, or concrete OpenType types. |
 | `typography` | M: mapping rules, typography projection, itemization, coverage policy, bindings, and diagnostics. Uses cords, shared styles, khipu/contracts, and injected face/coverage services. Does not interpret decorations or interaction behavior. |
 | `typography/fontresource` | Immutable byte resources, content identity, and descriptive provenance, independent of the parser and discovery provider. No fontfind.Descriptor in its core types. |
 | `typography/adapter/opentype` | A: loader, face, metrics/scaling, streaming shaper, and backend outline access. Uses ot/otquery/otshape and khipu/contracts. Concrete faces may exist here but do not appear in M/P public contracts. |

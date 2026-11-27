@@ -6,7 +6,6 @@ import (
 	"math"
 	"sort"
 
-	"github.com/npillmayer/cords/styled"
 	"github.com/npillmayer/khipu/dimen"
 	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/uax/bidi"
@@ -93,23 +92,6 @@ func typographyStyle(s textstyle.Style) (typestyle.Style, error) {
 		Slant: s.Slant, Color: s.Color, Language: s.Language,
 		Direction: direction, WhiteSpace: s.WhiteSpace, UnicodeBidi: s.UnicodeBidi,
 	}, nil
-}
-
-// StyledText constructs a persistent text with explicitly assigned style ranges.
-// It deliberately avoids the current cords TextBuilder's style-loss path.
-func (e *Extraction) StyledText() (styled.Text, error) {
-	if err := e.Validate(e.Text); err != nil {
-		return styled.Text{}, err
-	}
-	text := styled.TextFromString(e.Text)
-	for _, span := range e.Styles {
-		var err error
-		text, err = text.Style(span.Style, span.Start, span.End)
-		if err != nil {
-			return styled.Text{}, err
-		}
-	}
-	return text, nil
 }
 
 // BidiMarkup maps isolate boundaries to the UAX library's zero-byte delimiters.
