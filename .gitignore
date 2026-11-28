@@ -37,3 +37,6 @@ go.work.sum
 
 AGENTS.md
 
+# Generated integration-demo output
+/output/
+

@@ -1,6 +1,19 @@
 # tytui
 
-Context policy (2026-11-19): typesetting, geometry, retained proofs, replay,
+The [demo package](demo/README.md) hosts runnable integrations of the typesetting
+modules. Its first example produces a two-page PDF from actual pagelayout
+output, the typography paint bridge and docrender's PDF decorations:
+
+```sh
+go run ./demo/cmd/two-page-pdf
+```
+
+Run from this module directory with sibling `pagelayout` and `docrender`
+checkouts in addition to the dependencies below. The output is
+`output/pdf/two-page-demo.pdf`; the example uses an explicit local Gentium Plus
+font. Future integration examples and interactive experiments belong in tytui.
+
+Context policy for the paragraph/document workbench (2026-11-19): typesetting, geometry, retained proofs, replay,
 and document execution are synchronous and have no context argument. Contexts
 are confined to streaming coordination and font discovery/loading. Streaming
 callers create a local background context; consumer failure still cancels and
@@ -8,6 +21,8 @@ joins the producer before cleanup. Errors publish no partial result and preserve
 previous immutable output. TUI layout jobs finish serially; stale results are
 discarded, while font work remains cancellable. This supersedes earlier
 cancellation requirements for typesetting in this document.
+The separate pagelayout demo follows pagelayout's context-taking pagination
+and selected-page delivery APIs.
 
 The headless [documentlayout package](documentlayout/README.md) connects
 CSS-normalized inline groups to prepared paragraph layout, including fixed and auto-width

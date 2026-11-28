@@ -10,11 +10,17 @@ import (
 	"testing"
 )
 
-// Contexts belong only to streaming and font discovery/loading. Background
+// Workbench contexts belong to streaming and font discovery/loading. Background
 // contexts at entry points must not grow back into typesetting API parameters.
+// The pagelayout integration also forwards its caller's context to pagination
+// and selected-page delivery, as required by that separate module's API.
 func TestContextBoundary(t *testing.T) {
 	imports := map[string]bool{"main.go": true, "fonts.go": true, "font_requests.go": true, "fontselection/discovery.go": true, "fontselection/providers.go": true, "fontselection/selection.go": true, "replay/replay.go": true, "tycli/main.go": true, "document_workbench.go": true}
 	contextTypes := map[string]bool{"fonts.go": true, "font_requests.go": true, "fontselection/discovery.go": true, "fontselection/providers.go": true, "fontselection/selection.go": true, "tycli/main.go": true}
+	for _, path := range []string{"demo/pdf.go", "demo/cmd/two-page-pdf/main.go"} {
+		imports[path] = true
+		contextTypes[path] = true
+	}
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -37,7 +43,7 @@ func TestContextBoundary(t *testing.T) {
 				continue
 			}
 			if !imports[path] {
-				t.Errorf("context import outside streaming/loading boundary: %s", path)
+				t.Errorf("context import outside streaming/loading/pagelayout boundary: %s", path)
 			}
 			qualifier := "context"
 			if imp.Name != nil {
@@ -53,7 +59,7 @@ func TestContextBoundary(t *testing.T) {
 				}
 				q, ok := s.X.(*ast.Ident)
 				if ok && q.Name == qualifier && !contextTypes[path] {
-					t.Errorf("context type outside streaming/loading API: %s", path)
+					t.Errorf("context type outside streaming/loading/pagelayout API: %s", path)
 				}
 				return true
 			})
