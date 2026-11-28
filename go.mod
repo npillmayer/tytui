@@ -1,6 +1,6 @@
 module tytui
 
-go 1.25.6
+go 1.27.4
 
 replace github.com/npillmayer/typography => ../typography
 

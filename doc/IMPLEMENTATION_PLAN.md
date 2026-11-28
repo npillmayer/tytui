@@ -22,7 +22,7 @@ stage diagnostics, and frozen layout. Failures return a `StageError` and no
 partial result. Each call owns fresh encoder and selected-backend services. See the
 [executable example](../pipeline/example_test.go).
 
-The module requires Go 1.25.6 and uses relative `go.mod` replacements for sibling
+The module requires Go 1.27.4 and uses relative `go.mod` replacements for sibling
 cords, khipu, uax, opentype, w3c-dom, tree, and schuko checkouts. OpenType and
 w3c-dom are active dependencies. Cords, tree, w3c-dom, and tytui each select
 `../schuko`; w3c-dom and tytui also select `../tree`. Main-module replacements
