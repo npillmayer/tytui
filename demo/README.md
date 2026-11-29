@@ -167,10 +167,19 @@ The wiring in [pdf.go](pdf.go) follows the existing boundaries:
    closes before selected sequences are delivered with `Shipout`.
 4. `pagelayout/paint/typography.WalkPage` combines box traversal with
    `FragmentResult` glyph ranges and the existing atomic anchors.
-5. `docrender/adapter/pagelayout.PDFDecorations` paints page, frame and box
-   decoration. The glyph callback forwards each range and its supplied origin
-   directly to `pdf.Page.PaintFragmentGlyphs`.
-6. `pdf.Document` serializes the finished pages.
+5. `docrender/adapter/pagelayout.Decorations(page)` converts page, frame and box
+   decoration to immutable `print.Batch` submissions.
+   `docrender/adapter/typography.FragmentGlyphs(page)` converts each selected
+   glyph range and its supplied origin into a batch, preserving interleaving.
+6. `pdf.Page.Submit` implements `print.Target`, validating each whole batch and
+   staging required fonts before changing PDF output or resource usage.
+   `pdf.Document` then serializes the finished pages.
+
+Both adapters share the page as their target. The demo's callback wrappers only
+count selected glyphs, atomics and continued fragments; they introduce no drawing
+or storage policy. See the [decoration adapter](../../docrender/adapter/pagelayout/README.md),
+[typography adapter](../../docrender/adapter/typography/README.md) and
+[PDF batch target](../../docrender/pdf/README.md#submit-neutral-batches) for contracts.
 
 Frame attachment and atomic interior placement belong to the existing
 pagelayout traversal. The demo does not add another transform or traversal.
@@ -203,8 +212,10 @@ author cascade precedence, empty stylesheets and filename-bearing failures.
 Font-mapping tests check emitted font programs and glyph IDs for family, weight,
 slant, first-match rules and explicit Hebrew fallback. The supplied tycli mapping
 reproduces the default PDF byte-for-byte.
-Failure tests verify cancellation, explicit-font errors, file/loader errors and
-preservation of an existing output file.
+Failure tests verify cancellation, explicit-font errors and file/loader errors.
+Neutral-target rejection tests cover page, frame, box and glyph paint, preserving
+error causes and returning no partial bytes. CLI tests also verify that rejected
+batches preserve the existing PDF and leave no temporary output behind.
 
 For visual inspection, render both pages with Poppler:
 

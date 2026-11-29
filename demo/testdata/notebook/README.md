@@ -1,7 +1,8 @@
 # Notebook: separate PDF inputs
 
 This two-page example supplies all five inputs explicitly. It uses the same
-pagelayout, typography and PDF adapter path as the embedded example.
+pagelayout and typography traversal as the embedded example. Neutral decoration
+and glyph adapters submit batches to the PDF page's `print.Target` implementation.
 
 From the **tytui module directory**, with the required sibling checkouts:
 

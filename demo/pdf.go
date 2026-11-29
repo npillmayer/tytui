@@ -13,7 +13,8 @@ import (
 	"strings"
 
 	"github.com/npillmayer/css-box-layout/layout"
-	pgpdf "github.com/npillmayer/docrender/adapter/pagelayout"
+	pgprint "github.com/npillmayer/docrender/adapter/pagelayout"
+	typrint "github.com/npillmayer/docrender/adapter/typography"
 	"github.com/npillmayer/docrender/pdf"
 	"github.com/npillmayer/khipu/contracts"
 	"github.com/npillmayer/khipu/dimen"
@@ -69,6 +70,8 @@ type PDFOptions struct {
 // Preparation closes before painting starts. Glyph selection, order, foreground
 // paint and atomic anchors come from the existing typography pipeline. The demo
 // places no glyphs or boxes itself and adds no semantic text or display list.
+// Neutral decoration and typography adapters submit complete print batches to
+// each pdf.Page, which implements print.Target with complete-batch validation.
 // It returns complete bytes only after successful delivery. Input files are read
 // and closed during the call; the caller owns destination I/O. Input or rendering
 // failure returns no PDF bytes, and never falls back to an embedded input.
@@ -191,7 +194,8 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 			if err != nil {
 				return err
 			}
-			decorations := pgpdf.PDFDecorations(page)
+			decorations := pgprint.Decorations(page)
+			drawGlyphs := typrint.FragmentGlyphs(page)
 			drawBox := decorations.Box
 			decorations.Box = func(box content.FitContainer, rect layout.Rect) error {
 				if info, ok := box.Box.Info(); ok && info.Kind == layout.BoxInlineBlock {
@@ -205,7 +209,7 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 			err = paintty.WalkPage(ctx, selectedPage, orderer, decorations,
 				func(result *render.FragmentResult, glyphs render.IndexRange, x, y float64) error {
 					summary.Glyphs += glyphs.End - glyphs.Start
-					return page.PaintFragmentGlyphs(result, glyphs, x, y)
+					return drawGlyphs(result, glyphs, x, y)
 				})
 			if err == nil {
 				summary.Pages++

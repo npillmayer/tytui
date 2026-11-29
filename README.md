@@ -2,7 +2,8 @@
 
 The [demo package](demo/README.md) hosts runnable integrations of the typesetting
 modules. Its first example produces a two-page PDF from actual pagelayout
-output, the typography paint bridge and docrender's PDF decorations:
+output, the typography paint bridge, docrender's neutral adapters and the PDF
+`print.Target`:
 
 ```sh
 go run ./demo/cmd/two-page-pdf
