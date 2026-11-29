@@ -2,7 +2,8 @@
 
 This two-page example supplies all five inputs explicitly. It uses the same
 pagelayout and typography traversal as the embedded example. Neutral decoration
-and glyph adapters submit batches to the PDF page's `print.Target` implementation.
+and glyph adapters feed `print.CapturePage`; each complete page is sent through
+`print.ReplayPage` as one batch to the PDF page's `print.Target` implementation.
 
 From the **tytui module directory**, with the required sibling checkouts:
 

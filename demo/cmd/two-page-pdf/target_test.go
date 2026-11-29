@@ -6,12 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/npillmayer/docrender/print"
 )
 
-func TestRunnerPreservesPDFOnTargetRejection(t *testing.T) {
+func TestRunnerPreservesPDFOnCaptureOrReplayFailure(t *testing.T) {
 	dir := t.TempDir()
 	output := filepath.Join(dir, "output", "proof.pdf")
 	font := "../../../../opentype/testdata/fonts/GentiumPlus-R.ttf"
@@ -23,17 +24,20 @@ func TestRunnerPreservesPDFOnTargetRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ flag, css string }{
-		{"-css", "p {color:rgba(0,0,0,0.5)!important}"},
-		{"-template-css", ".page {background-color:rgba(0,0,0,0.5)}"},
+	for _, tc := range []struct{ flag, name, content, phase string }{
+		{"-css", "glyphs.css", "p {color:rgba(0,0,0,0.5)!important}", "replay page 1"},
+		{"-template-css", "page.css", ".page {background-color:rgba(0,0,0,0.5)}", "replay page 1"},
+		{"-css", "capture.css", ".story {border-top-color:#ff0000}", "capture page 1"},
+		{"-html", "late.html", `<body style="hyphens:none"><p>First page.</p>` +
+			`<p style="break-before:page;color:rgba(0,0,0,0.5)">Second page.</p></body>`, "replay page 2"},
 	} {
-		path := filepath.Join(dir, "rejected.css")
-		if err := os.WriteFile(path, []byte(tc.css), 0600); err != nil {
+		path := filepath.Join(dir, tc.name)
+		if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
 			t.Fatal(err)
 		}
 		stdout.Reset()
 		err := run(context.Background(), []string{"-font", font, "-o", output, tc.flag, path}, &stdout, &stderr)
-		if !errors.Is(err, print.ErrUnsupported) || stdout.Len() != 0 {
+		if !errors.Is(err, print.ErrUnsupported) || stdout.Len() != 0 || !strings.Contains(err.Error(), tc.phase) {
 			t.Fatalf("target rejection lost or reported success: %v, %q", err, stdout.String())
 		}
 		after, err := os.ReadFile(output)

@@ -138,7 +138,7 @@ It reads and closes its input files during the call, returns complete PDF bytes
 on success and leaves destination I/O to the caller. The command writes a
 temporary file beside the destination and renames it only after completion,
 preserving existing output on input, preparation, layout,
-painting or writing failure. Ctrl+C cancels at the pipeline's supported
+capture, replay or writing failure. Ctrl+C cancels at the pipeline's supported
 cancellation boundaries.
 
 ## What the example exercises
@@ -165,21 +165,36 @@ The wiring in [pdf.go](pdf.go) follows the existing boundaries:
    `pagelayout/preparation/typography` uses its style mapper and OpenType services.
 3. `pagelayout.Pagination` selects complete output; the preparation session
    closes before selected sequences are delivered with `Shipout`.
-4. `pagelayout/paint/typography.WalkPage` combines box traversal with
-   `FragmentResult` glyph ranges and the existing atomic anchors.
-5. `docrender/adapter/pagelayout.Decorations(page)` converts page, frame and box
+4. `print.CapturePage` supplies a temporary target for one selected page.
+   `pagelayout/paint/typography.WalkPage` combines box traversal with
+   `FragmentResult` glyph ranges and the existing atomic anchors inside capture.
+5. `docrender/adapter/pagelayout.Decorations(target)` converts page, frame and box
    decoration to immutable `print.Batch` submissions.
-   `docrender/adapter/typography.FragmentGlyphs(page)` converts each selected
+   `docrender/adapter/typography.FragmentGlyphs(target)` converts each selected
    glyph range and its supplied origin into a batch, preserving interleaving.
-6. `pdf.Page.Submit` implements `print.Target`, validating each whole batch and
-   staging required fonts before changing PDF output or resource usage.
-   `pdf.Document` then serializes the finished pages.
+6. After capture succeeds, its `Size()` supplies dimensions for the PDF destination.
+   `print.ReplayPage` submits the complete captured page as one batch to
+   `pdf.Page.Submit`, which validates the whole page and stages required fonts
+   before changing PDF drawing or resource usage.
+7. Each page is captured and replayed before the next is visited. `pdf.Document`
+   serializes only after every selected page succeeds.
 
-Both adapters share the page as their target. The demo's callback wrappers only
-count selected glyphs, atomics and continued fragments; they introduce no drawing
-or storage policy. See the [decoration adapter](../../docrender/adapter/pagelayout/README.md),
+Both adapters share the temporary capture target. The demo's callback wrappers
+count selected glyphs, atomics and continued fragments during capture; they
+introduce no drawing or paragraph ordering. `summary.Pages` counts successful
+replays. On failure the other counts may include material from the failed page,
+but no partial PDF bytes are returned, even after earlier pages have replayed.
+See [page capture and replay](../../docrender/print/README.md),
+the [decoration adapter](../../docrender/adapter/pagelayout/README.md),
 [typography adapter](../../docrender/adapter/typography/README.md) and
 [PDF batch target](../../docrender/pdf/README.md#submit-neutral-batches) for contracts.
+
+Errors identify the capture, PDF-page creation or replay phase and page number.
+Capture errors preserve traversal/adapter causes. PDF rejection occurs after
+traversal and reports an operation index in the complete page's paint sequence;
+it no longer carries a traversal callback's local index. Error causes remain
+available through `errors.Is`/`errors.As`. Capture retains immutable drawing data
+and fonts, and replay preserves their order without rewriting them.
 
 Frame attachment and atomic interior placement belong to the existing
 pagelayout traversal. The demo does not add another transform or traversal.
@@ -213,9 +228,11 @@ Font-mapping tests check emitted font programs and glyph IDs for family, weight,
 slant, first-match rules and explicit Hebrew fallback. The supplied tycli mapping
 reproduces the default PDF byte-for-byte.
 Failure tests verify cancellation, explicit-font errors and file/loader errors.
-Neutral-target rejection tests cover page, frame, box and glyph paint, preserving
-error causes and returning no partial bytes. CLI tests also verify that rejected
-batches preserve the existing PDF and leave no temporary output behind.
+Replay-target rejection tests cover page, frame, box and glyph paint, preserving
+error causes and page-wide operation indexes. Capture-failure tests retain
+traversal causes, and a second-page replay rejection publishes no earlier pages.
+CLI tests verify that capture failures and first/later-page replay rejections
+preserve the existing PDF and leave no temporary output behind.
 
 For visual inspection, render both pages with Poppler:
 

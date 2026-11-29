@@ -2,7 +2,8 @@
 
 The [demo package](demo/README.md) hosts runnable integrations of the typesetting
 modules. Its first example produces a two-page PDF from actual pagelayout
-output, the typography paint bridge, docrender's neutral adapters and the PDF
+output and the typography paint bridge. Docrender's neutral adapters feed
+`print.CapturePage`, and `print.ReplayPage` submits each complete page to the PDF
 `print.Target`:
 
 ```sh

@@ -16,6 +16,7 @@ import (
 	pgprint "github.com/npillmayer/docrender/adapter/pagelayout"
 	typrint "github.com/npillmayer/docrender/adapter/typography"
 	"github.com/npillmayer/docrender/pdf"
+	"github.com/npillmayer/docrender/print"
 	"github.com/npillmayer/khipu/contracts"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout"
@@ -38,6 +39,8 @@ var twoPageHTML string
 var twoPageTemplate string
 
 // PDFSummary describes the selected output, not trial pagination alternatives.
+// Pages counts successful PDF replays. Other counts describe material visited
+// during capture and may include a page whose capture or replay failed.
 type PDFSummary struct {
 	Pages, Glyphs, AtomicBoxes, ContinuedFragments int
 }
@@ -70,8 +73,9 @@ type PDFOptions struct {
 // Preparation closes before painting starts. Glyph selection, order, foreground
 // paint and atomic anchors come from the existing typography pipeline. The demo
 // places no glyphs or boxes itself and adds no semantic text or display list.
-// Neutral decoration and typography adapters submit complete print batches to
-// each pdf.Page, which implements print.Target with complete-batch validation.
+// Neutral decoration and typography adapters feed print.CapturePage. Each complete
+// captured page is replayed through print.ReplayPage as one PDF validation batch,
+// before capturing the next page. The PDF destination is created after capture.
 // It returns complete bytes only after successful delivery. Input files are read
 // and closed during the call; the caller owns destination I/O. Input or rendering
 // failure returns no PDF bytes, and never falls back to an embedded input.
@@ -190,31 +194,40 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 	for _, span := range selected.Spans() {
 		_, err = span.Selected().Shipout(ctx, func(selectedPage *pagelayout.Page) error {
 			info := selectedPage.Info()
-			page, err := document.AddPage(.75*float64(info.Width), .75*float64(info.Height))
-			if err != nil {
-				return err
-			}
-			decorations := pgprint.Decorations(page)
-			drawGlyphs := typrint.FragmentGlyphs(page)
-			drawBox := decorations.Box
-			decorations.Box = func(box content.FitContainer, rect layout.Rect) error {
-				if info, ok := box.Box.Info(); ok && info.Kind == layout.BoxInlineBlock {
-					summary.AtomicBoxes++
-				}
-				if !box.First || !box.Last {
-					summary.ContinuedFragments++
-				}
-				return drawBox(box, rect)
-			}
-			err = paintty.WalkPage(ctx, selectedPage, orderer, decorations,
-				func(result *render.FragmentResult, glyphs render.IndexRange, x, y float64) error {
-					summary.Glyphs += glyphs.End - glyphs.Start
-					return drawGlyphs(result, glyphs, x, y)
+			pageNumber := summary.Pages + 1
+			captured, err := print.CapturePage(ctx, .75*float64(info.Width), .75*float64(info.Height),
+				func(target print.Target) error {
+					decorations := pgprint.Decorations(target)
+					drawGlyphs := typrint.FragmentGlyphs(target)
+					drawBox := decorations.Box
+					decorations.Box = func(box content.FitContainer, rect layout.Rect) error {
+						if info, ok := box.Box.Info(); ok && info.Kind == layout.BoxInlineBlock {
+							summary.AtomicBoxes++
+						}
+						if !box.First || !box.Last {
+							summary.ContinuedFragments++
+						}
+						return drawBox(box, rect)
+					}
+					return paintty.WalkPage(ctx, selectedPage, orderer, decorations,
+						func(result *render.FragmentResult, glyphs render.IndexRange, x, y float64) error {
+							summary.Glyphs += glyphs.End - glyphs.Start
+							return drawGlyphs(result, glyphs, x, y)
+						})
 				})
-			if err == nil {
-				summary.Pages++
+			if err != nil {
+				return fmt.Errorf("capture page %d: %w", pageNumber, err)
 			}
-			return err
+			width, height := captured.Size()
+			page, err := document.AddPage(width, height)
+			if err != nil {
+				return fmt.Errorf("PDF page %d: %w", pageNumber, err)
+			}
+			if err := print.ReplayPage(ctx, captured, page); err != nil {
+				return fmt.Errorf("replay page %d: %w", pageNumber, err)
+			}
+			summary.Pages++
+			return nil
 		})
 		if err != nil {
 			return nil, summary, fmt.Errorf("demo delivery: %w", err)
