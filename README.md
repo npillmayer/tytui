@@ -19,6 +19,10 @@ custom documents use the page count selected by pagelayout. `-fonts FILE`
 accepts the same YAML font mappings as tycli, as an alternative to `-font FILE`.
 `-css FILE` and `-template-css FILE` add content and page-template author CSS
 after each input's embedded styles, using pagelayout's existing cascade.
+Optional `-suppress-backgrounds` and `-text-color '#204060'` use `print.Rewrite`
+between capture and replay to remove page/frame/box backgrounds and recolor text,
+preserving borders, geometry and paragraph painting order. Both flags work with
+either example; omitted flags preserve its original output.
 See the [demo instructions](demo/README.md) for input formats and examples.
 
 Context policy for the paragraph/document workbench (2026-11-19): typesetting, geometry, retained proofs, replay,

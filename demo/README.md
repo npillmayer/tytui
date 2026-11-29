@@ -122,6 +122,35 @@ named CSS files. Linked stylesheets, CSS imports and other linked resources are
 not fetched. CSS read, syntax and profile errors report the source filename and
 preserve existing output; failed CSS does not fall back to the embedded styles.
 
+## Optional print-paint changes
+
+To remove backgrounds and use one text color without changing layout:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -suppress-backgrounds -text-color '#204060' \
+  -o output/pdf/two-page-rewritten.pdf
+```
+
+Both flags are optional independently and work with embedded or file-based
+inputs. Add them to the notebook command above to apply the same policy to that
+example. Omitting both keeps the original PDF output unchanged.
+
+`-suppress-backgrounds` removes page, frame and box background fills, including
+atomic-box backgrounds and an unused frame's background accent. Borders remain
+in their established order. It does not replace backgrounds with white paint.
+`-text-color` accepts exactly `#RRGGBB` (case-insensitive hexadecimal) and paints
+every captured glyph run with that opaque color; quote it in the shell. An
+explicit `'#000000'` selects black. Omission preserves captured colors; an empty
+or malformed value is an error. This is a CLI RGB notation, not a CSS expression.
+
+The options run through `print.Rewrite` after complete page capture and before
+PDF destination creation and replay. They change only print paint: page sizes,
+pagination, font choices, glyph positions, paragraph order and atomic interiors
+remain determined by the existing pipeline. Recoloring also replaces originally
+transparent glyph paint. Suppression/recoloring can remove paint unsupported by
+the PDF target before replay, but cannot bypass a loader or capture error.
+
 The library entry point is:
 
 ```go
@@ -131,14 +160,20 @@ data, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
     TemplateFile:    pageFile, // empty selects embedded page template
     CSSFile:         contentCSSFile, // empty adds no content stylesheet
     TemplateCSSFile: templateCSSFile, // empty adds no template stylesheet
+    SuppressBackgrounds: true, // optional: remove page/frame/box background fills
+    TextColor:      &color.NRGBA{R: 32, G: 64, B: 96, A: 255}, // nil preserves text paint
 })
 ```
+
+The `TextColor` value uses Go's `image/color` package and is copied before input
+processing; keep the supplied value stable while the call starts. Library callers
+can supply any NRGBA color, with PDF alpha support checked during replay.
 
 It reads and closes its input files during the call, returns complete PDF bytes
 on success and leaves destination I/O to the caller. The command writes a
 temporary file beside the destination and renames it only after completion,
 preserving existing output on input, preparation, layout,
-capture, replay or writing failure. Ctrl+C cancels at the pipeline's supported
+capture, rewrite, replay or writing failure. Ctrl+C cancels at the pipeline's supported
 cancellation boundaries.
 
 ## What the example exercises
@@ -172,11 +207,14 @@ The wiring in [pdf.go](pdf.go) follows the existing boundaries:
    decoration to immutable `print.Batch` submissions.
    `docrender/adapter/typography.FragmentGlyphs(target)` converts each selected
    glyph range and its supplied origin into a batch, preserving interleaving.
-6. After capture succeeds, its `Size()` supplies dimensions for the PDF destination.
-   `print.ReplayPage` submits the complete captured page as one batch to
+6. If either paint option is enabled, `print.Rewrite` publishes a new immutable
+   page after all operation transformations succeed. It preserves the captured
+   source and the established order of retained drawing.
+7. The resulting page's `Size()` supplies dimensions for the PDF destination.
+   `print.ReplayPage` submits the complete page as one batch to
    `pdf.Page.Submit`, which validates the whole page and stages required fonts
    before changing PDF drawing or resource usage.
-7. Each page is captured and replayed before the next is visited. `pdf.Document`
+8. Each page is captured, optionally rewritten and replayed before the next is visited. `pdf.Document`
    serializes only after every selected page succeeds.
 
 Both adapters share the temporary capture target. The demo's callback wrappers
@@ -189,12 +227,13 @@ the [decoration adapter](../../docrender/adapter/pagelayout/README.md),
 [typography adapter](../../docrender/adapter/typography/README.md) and
 [PDF batch target](../../docrender/pdf/README.md#submit-neutral-batches) for contracts.
 
-Errors identify the capture, PDF-page creation or replay phase and page number.
+Errors identify the capture, rewrite, PDF-page creation or replay phase and page number.
 Capture errors preserve traversal/adapter causes. PDF rejection occurs after
-traversal and reports an operation index in the complete page's paint sequence;
+traversal and reports an operation index in the resulting page's paint sequence;
 it no longer carries a traversal callback's local index. Error causes remain
 available through `errors.Is`/`errors.As`. Capture retains immutable drawing data
-and fonts, and replay preserves their order without rewriting them.
+and fonts; optional rewriting retains immutable resources and replay preserves
+the resulting order.
 
 Frame attachment and atomic interior placement belong to the existing
 pagelayout traversal. The demo does not add another transform or traversal.
@@ -233,6 +272,10 @@ error causes and page-wide operation indexes. Capture-failure tests retain
 traversal causes, and a second-page replay rejection publishes no earlier pages.
 CLI tests verify that capture failures and first/later-page replay rejections
 preserve the existing PDF and leave no temporary output behind.
+Rewrite tests exercise suppression, recoloring and their combination with both
+examples, comparing exact glyph IDs, fonts, positions and order. They also check
+unchanged borders, retained atomic/continuation counts, copied color ownership,
+invalid CLI colors, unsupported rewritten alpha and complete-output failure handling.
 
 For visual inspection, render both pages with Poppler:
 

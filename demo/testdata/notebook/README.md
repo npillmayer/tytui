@@ -37,6 +37,26 @@ The inline-block paints its own paragraphs, and an empty inline box still has
 decoration. The greeting on page two exercises explicit font fallback and the
 existing mixed-direction paragraph pipeline.
 
+Optional print-paint changes use the same files and layout:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/notebook/content.html \
+  -template demo/testdata/notebook/pages.html \
+  -css demo/testdata/notebook/content.css \
+  -template-css demo/testdata/notebook/pages.css \
+  -fonts demo/testdata/notebook/fonts.yaml \
+  -suppress-backgrounds -text-color '#204060' \
+  -o output/pdf/notebook-rewritten.pdf
+```
+
+Background suppression removes page, receiver and box fills, including the accent
+receiver's background, while keeping borders. Text recoloring applies the chosen
+opaque RGB color to every glyph run, including the Hebrew fallback. Either flag
+can be used on its own. `print.Rewrite` runs between capture and replay; fonts,
+glyph positions, paragraph painting order and pagination stay unchanged.
+Without these flags the original notebook output is preserved.
+
 Copy or edit these files to experiment. CSS must stay within pagelayout's
 supported profiles; changing content, geometry or fonts can change pagination.
 The embedded default remains available by running the command without input

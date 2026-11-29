@@ -4,8 +4,10 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"flag"
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"os/signal"
@@ -33,6 +35,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	pageTemplate := flags.String("template", "", "HTML page-template collection file (default: embedded example)")
 	css := flags.String("css", "", "additional content CSS file (after embedded styles)")
 	templateCSS := flags.String("template-css", "", "additional page-template CSS file (after embedded styles)")
+	suppressBackgrounds := flags.Bool("suppress-backgrounds", false, "remove page, frame and box background fills; keep borders")
+	textColor := flags.String("text-color", "", "replace glyph paint with opaque #RRGGBB (default: preserve captured colors)")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -42,11 +46,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 || *output == "" {
 		return fmt.Errorf("use -html, -css, -template, -template-css, -font or -fonts, and -o paths; no positional arguments")
 	}
-	var fontSet, fontsSet bool
+	var fontSet, fontsSet, textColorSet bool
 	flags.Visit(func(f *flag.Flag) {
 		fontSet = fontSet || f.Name == "font"
 		fontsSet = fontsSet || f.Name == "fonts"
+		textColorSet = textColorSet || f.Name == "text-color"
 	})
+	var ink *color.NRGBA
+	if textColorSet {
+		parsed, err := parseTextColor(*textColor)
+		if err != nil {
+			return err
+		}
+		ink = &parsed
+	}
 	if fontSet && fontsSet {
 		return fmt.Errorf("-font and -fonts are mutually exclusive")
 	}
@@ -60,6 +73,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	data, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
 		FontFile: fontFile, FontsFile: *fonts, HTMLFile: *html, TemplateFile: *pageTemplate,
 		CSSFile: *css, TemplateCSSFile: *templateCSS,
+		SuppressBackgrounds: *suppressBackgrounds, TextColor: ink,
 	})
 	if err != nil {
 		return err
@@ -77,6 +91,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	_, err = fmt.Fprintf(stdout, "Wrote %s: %d %s, %d glyphs, %d atomic boxes, %d continued box fragments.\n",
 		*output, summary.Pages, pages, summary.Glyphs, summary.AtomicBoxes, summary.ContinuedFragments)
 	return err
+}
+
+// parseTextColor accepts the CLI's explicit opaque RGB notation, not CSS syntax.
+// Shell callers should quote the value so '#' is not treated as a comment.
+func parseTextColor(value string) (color.NRGBA, error) {
+	if len(value) != 7 || value[0] != '#' {
+		return color.NRGBA{}, fmt.Errorf("-text-color requires #RRGGBB, got %q", value)
+	}
+	rgb, err := hex.DecodeString(value[1:])
+	if err != nil {
+		return color.NRGBA{}, fmt.Errorf("-text-color requires #RRGGBB, got %q: %w", value, err)
+	}
+	return color.NRGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}, nil
 }
 
 // Publish only a complete PDF, preserving an existing destination on failure.

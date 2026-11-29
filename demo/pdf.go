@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"image/color"
 	"os"
 	"strings"
 
@@ -40,12 +41,12 @@ var twoPageTemplate string
 
 // PDFSummary describes the selected output, not trial pagination alternatives.
 // Pages counts successful PDF replays. Other counts describe material visited
-// during capture and may include a page whose capture or replay failed.
+// during capture and may include a page whose capture, rewrite or replay failed.
 type PDFSummary struct {
 	Pages, Glyphs, AtomicBoxes, ContinuedFragments int
 }
 
-// PDFOptions selects the demo's local inputs. Paths are relative to the working
+// PDFOptions selects local inputs and optional print paint. Paths are relative to the working
 // directory. Empty HTMLFile and TemplateFile independently select the embedded
 // example. Set exactly one of FontFile (one local static TrueType font) or
 // FontsFile (tycli's YAML font mapping). Paths inside a mapping resolve against
@@ -54,13 +55,21 @@ type PDFSummary struct {
 // corresponding input's embedded styles. Pagelayout owns the normal CSS cascade.
 // These paths are also relative to the working directory. Linked resources are
 // not fetched, and the font path is not relative to either HTML input file.
+//
+// SuppressBackgrounds removes page, frame and box background fills after capture,
+// retaining borders. TextColor optionally replaces every glyph run's paint; nil
+// preserves its captured color. The color is copied before processing inputs.
+// Both options leave geometry, glyph order and selected-page counts unchanged.
+// PDF paint support remains a replay check (currently opaque or transparent).
 type PDFOptions struct {
-	FontFile        string
-	FontsFile       string
-	HTMLFile        string
-	TemplateFile    string
-	CSSFile         string
-	TemplateCSSFile string
+	FontFile            string
+	FontsFile           string
+	HTMLFile            string
+	TemplateFile        string
+	CSSFile             string
+	TemplateCSSFile     string
+	SuppressBackgrounds bool
+	TextColor           *color.NRGBA
 }
 
 // RenderPDF runs HTML content and a page-template collection through preparation,
@@ -74,8 +83,10 @@ type PDFOptions struct {
 // paint and atomic anchors come from the existing typography pipeline. The demo
 // places no glyphs or boxes itself and adds no semantic text or display list.
 // Neutral decoration and typography adapters feed print.CapturePage. Each complete
-// captured page is replayed through print.ReplayPage as one PDF validation batch,
-// before capturing the next page. The PDF destination is created after capture.
+// captured page optionally passes through print.Rewrite for background suppression
+// and text recoloring, then print.ReplayPage submits it as one PDF validation batch.
+// The PDF destination is created after capture and rewriting succeed, before
+// capturing the next page. Disabled rewrite options preserve the default output.
 // It returns complete bytes only after successful delivery. Input files are read
 // and closed during the call; the caller owns destination I/O. Input or rendering
 // failure returns no PDF bytes, and never falls back to an embedded input.
@@ -89,6 +100,7 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 	if err = ctx.Err(); err != nil {
 		return nil, summary, err
 	}
+	rewrite := pdfTransform(opts)
 	html, err := readPDFInput(opts.HTMLFile, twoPageHTML)
 	if err != nil {
 		return nil, summary, fmt.Errorf("demo content: %w", err)
@@ -217,6 +229,12 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 				})
 			if err != nil {
 				return fmt.Errorf("capture page %d: %w", pageNumber, err)
+			}
+			if rewrite != nil {
+				captured, err = print.Rewrite(ctx, captured, rewrite)
+				if err != nil {
+					return fmt.Errorf("rewrite page %d: %w", pageNumber, err)
+				}
 			}
 			width, height := captured.Size()
 			page, err := document.AddPage(width, height)
