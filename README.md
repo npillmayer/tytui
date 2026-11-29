@@ -12,6 +12,12 @@ Run from this module directory with sibling `pagelayout` and `docrender`
 checkouts in addition to the dependencies below. The output is
 `output/pdf/two-page-demo.pdf`; the example uses an explicit local Gentium Plus
 font. Future integration examples and interactive experiments belong in tytui.
+Optional `-html PATH` and `-template PATH` flags replace either embedded input;
+custom documents use the page count selected by pagelayout. `-fonts FILE`
+accepts the same YAML font mappings as tycli, as an alternative to `-font FILE`.
+`-css FILE` and `-template-css FILE` add content and page-template author CSS
+after each input's embedded styles, using pagelayout's existing cascade.
+See the [demo instructions](demo/README.md) for input formats and examples.
 
 Context policy for the paragraph/document workbench (2026-11-19): typesetting, geometry, retained proofs, replay,
 and document execution are synchronous and have no context argument. Contexts

@@ -1,4 +1,5 @@
-// two-page-pdf runs tytui's complete pagelayout-to-PDF experiment.
+// two-page-pdf runs tytui's pagelayout-to-PDF experiment, with an embedded
+// two-page example by default and optional HTML/template file inputs.
 package main
 
 import (
@@ -27,6 +28,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	output := flags.String("o", "output/pdf/two-page-demo.pdf", "output PDF path")
 	font := flags.String("font", "../opentype/testdata/fonts/GentiumPlus-R.ttf", "explicit local static TrueType font")
+	fonts := flags.String("fonts", "", "tycli YAML font mapping file (alternative to -font)")
+	html := flags.String("html", "", "HTML content file (default: embedded example)")
+	pageTemplate := flags.String("template", "", "HTML page-template collection file (default: embedded example)")
+	css := flags.String("css", "", "additional content CSS file (after embedded styles)")
+	templateCSS := flags.String("template-css", "", "additional page-template CSS file (after embedded styles)")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -34,9 +40,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 || *output == "" {
-		return fmt.Errorf("use -o PATH and -font PATH; no positional arguments")
+		return fmt.Errorf("use -html, -css, -template, -template-css, -font or -fonts, and -o paths; no positional arguments")
 	}
-	data, summary, err := demo.TwoPagePDF(ctx, *font)
+	var fontSet, fontsSet bool
+	flags.Visit(func(f *flag.Flag) {
+		fontSet = fontSet || f.Name == "font"
+		fontsSet = fontsSet || f.Name == "fonts"
+	})
+	if fontSet && fontsSet {
+		return fmt.Errorf("-font and -fonts are mutually exclusive")
+	}
+	fontFile := *font
+	if fontsSet {
+		if *fonts == "" {
+			return fmt.Errorf("-fonts requires a mapping file")
+		}
+		fontFile = ""
+	}
+	data, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
+		FontFile: fontFile, FontsFile: *fonts, HTMLFile: *html, TemplateFile: *pageTemplate,
+		CSSFile: *css, TemplateCSSFile: *templateCSS,
+	})
 	if err != nil {
 		return err
 	}
@@ -46,8 +70,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err = writeOutput(*output, data); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Wrote %s: %d pages, %d glyphs, %d atomic boxes, %d continued box fragments.\n",
-		*output, summary.Pages, summary.Glyphs, summary.AtomicBoxes, summary.ContinuedFragments)
+	pages := "pages"
+	if summary.Pages == 1 {
+		pages = "page"
+	}
+	_, err = fmt.Fprintf(stdout, "Wrote %s: %d %s, %d glyphs, %d atomic boxes, %d continued box fragments.\n",
+		*output, summary.Pages, pages, summary.Glyphs, summary.AtomicBoxes, summary.ContinuedFragments)
 	return err
 }
 

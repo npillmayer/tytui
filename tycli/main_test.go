@@ -106,29 +106,6 @@ func TestFlowRootPipeline(t *testing.T) {
 	}
 }
 
-func TestMappingValidation(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "fonts.yaml")
-	for _, bad := range []string{"default: foo\nunknown: true", "default: foo\n---\ndefault: bar", "rules: []", "default: foo\ndefault: bar"} {
-		if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := loadFonts(path); err == nil {
-			t.Fatalf("accepted %q", bad)
-		}
-	}
-	if err := os.WriteFile(path, []byte("default: fonts/regular.ttf\nrules:\n  - family: serif\n    weight: 700\n    path: fonts/bold.ttf\nfallbacks: [fonts/hebrew.ttf]\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	r, err := loadFonts(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.DefaultPath != filepath.Join(dir, "fonts/regular.ttf") || r.Rules[0].Weight != 700 || r.Fallbacks[0] != filepath.Join(dir, "fonts/hebrew.ttf") {
-		t.Fatal(r)
-	}
-}
-
 func TestFailurePreservesOutput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.svg")
 	os.WriteFile(path, []byte("previous"), 0600)

@@ -7,6 +7,14 @@ receives only already loaded faces and explicit role references.
 
 ## File and resource inputs
 
+`LoadMapping(path)` reads the YAML format shared by `tycli --fonts` and
+`demo/cmd/two-page-pdf -fonts`. It returns a `Request` for `Prepare`, without
+opening any fonts. The required `default`, optional `fallbacks`, and ordered
+`rules` (`family`, `weight`, `slant`, `path`) retain their existing semantics.
+Relative font paths resolve against the YAML directory. Unknown fields,
+duplicate keys and multiple YAML documents are rejected. CSS determines sizes;
+the request starts with the commands' existing 12 bp default.
+
 Build a `Request{Settings: Settings{...}}` and call `Prepare(ctx, request)` before
 `pipeline.Run`. A default or rule must select exactly one path or immutable
 resource. File fallbacks precede resource fallbacks. Prepare uses OpenType

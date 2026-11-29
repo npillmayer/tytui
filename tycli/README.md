@@ -61,6 +61,9 @@ first-match, using CSS family, weight and slant. Omitted match fields are
 wildcards. Unmatched styles use `default`; `fallbacks` provide missing coverage.
 CSS determines font sizes. Unknown YAML fields, duplicate keys and multiple YAML
 documents are rejected.
+The loader lives in `fontselection.LoadMapping` and is also used by
+[`demo/cmd/two-page-pdf -fonts`](../demo/README.md); this command's mapping
+syntax and selection behavior are unchanged.
 
 Box colors distinguish ordinary blocks (indigo), block flow-roots (teal), and
 inline-blocks, including replaced leaves (orange). Anonymous block wrappers use

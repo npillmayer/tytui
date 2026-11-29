@@ -5,7 +5,7 @@ modules. Keep orchestration, fixtures and inspection tools here; reusable layout
 typography and rendering algorithms belong in their owning libraries. The
 headless functions are usable without starting the TUI.
 
-## Two-page PDF
+## PDF demo
 
 From the **tytui module directory**, using Go 1.27.4 or newer:
 
@@ -17,34 +17,133 @@ This writes `output/pdf/two-page-demo.pdf` and reports the selected page, glyph,
 atomic-box and continued-fragment counts. The default explicit font is
 `../opentype/testdata/fonts/GentiumPlus-R.ttf`. All local replacements in
 `go.mod`, including `../pagelayout` and `../docrender`, must be available.
-No system or network font discovery, substitution or fallback is performed.
+No system or network font discovery or implicit substitution is performed.
+Coverage fallbacks come only from an explicitly supplied font mapping.
 
-To choose paths explicitly:
+A complete [file-based notebook example](testdata/notebook/README.md) supplies
+separate HTML, page-template, content CSS, template CSS and font-mapping files:
 
 ```sh
-go run ./demo/cmd/two-page-pdf -o /tmp/two-page.pdf \
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/notebook/content.html \
+  -template demo/testdata/notebook/pages.html \
+  -css demo/testdata/notebook/content.css \
+  -template-css demo/testdata/notebook/pages.css \
+  -fonts demo/testdata/notebook/fonts.yaml \
+  -o output/pdf/notebook.pdf
+```
+
+It produces two pages and exercises continued boxes, atomic interiors and
+explicit Hebrew fallback. The embedded inputs remain unchanged.
+
+To use the same YAML font mappings as `tycli`:
+
+```sh
+go run ./demo/cmd/two-page-pdf -fonts tycli/examples/fonts.yaml
+```
+
+`-fonts` selects a complete mapping in place of the default font. An explicit
+`-font` and `-fonts` are mutually exclusive. Without either flag, the existing
+Gentium Plus default and embedded two-page example are unchanged.
+
+The mapping has a required `default`, optional ordered `fallbacks`, and
+ordered `rules` with `family`, `weight`, `slant` and `path` fields:
+
+```yaml
+default: fonts/regular.ttf
+fallbacks:
+  - fonts/hebrew.ttf
+rules:
+  - family: serif
+    weight: 700
+    slant: normal
+    path: fonts/bold.ttf
+  - slant: italic
+    path: fonts/italic.ttf
+```
+
+Font paths inside the mapping resolve relative to the YAML file. Rules use
+first-match order; omitted match fields are wildcards. Unmatched styles use
+`default`, and explicit fallbacks supply missing coverage. CSS still determines
+font sizes. Both commands call `fontselection.LoadMapping` and `Prepare`;
+unknown fields, duplicate keys and multiple YAML documents are rejected.
+File, validation or font-loading errors preserve an existing output PDF.
+
+Faces must satisfy the existing OpenType loader; fonts painted into the PDF
+must also meet docrender's static TrueType profile. Sharing the mapping format
+does not add CFF or variable-font support to the PDF backend.
+
+To supply HTML content and an HTML page-template collection:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/two-page.html \
+  -template demo/testdata/two-page-template.html \
+  -o /tmp/custom.pdf \
   -font ../opentype/testdata/fonts/GentiumPlus-R.ttf
 ```
 
-Paths are relative to the current working directory. The fixture is tuned for
-Gentium Plus Regular. A different font can change pagination; a result other
-than exactly two complete selected pages is reported as an error.
+Replace either input path with your own file. Each flag is optional independently:
+omitting `-html` keeps the embedded content, and omitting `-template` keeps the
+embedded template. Supplied inputs use the page count selected by pagelayout;
+the demo writes all complete selected pages. The embedded HTML/template pair
+without additional CSS retains its exactly-two-pages check, tuned for Gentium
+Plus Regular; choosing different font metrics can change pagination.
+
+Add one CSS file for content and one for the page-template collection:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -css content.css -template-css pages.css \
+  -o output/pdf/styled.pdf
+```
+
+Each CSS flag is optional independently and works with either embedded or
+file-supplied HTML. `-css` styles only content; `-template-css` styles only the
+page-template collection. Each file is an additional author stylesheet after
+its input's embedded head styles. Pagelayout applies normal specificity, inline
+precedence and `!important`; the demo does not rewrite declarations. For the
+embedded template, `.page` selects the sheet and `.main` the main receiver.
+CSS overrides can change layout and pagination, so they use the actual selected
+page count. Empty CSS files leave the existing styles intact.
+
+Command-line paths, including both CSS paths, `-fonts`, `-font` and `-o`, are
+relative to the current working directory, not to the content or template file.
+A supplied file is read as local input; read, parse or supported-profile errors
+are reported without falling back
+to the embedded example. Filenames are retained in loader diagnostics.
+
+The template must use pagelayout's HTML collection format, including
+`<template id="..." data-type="page">` definitions and receiving frames with
+`flow-from:main` for ordinary body content. The embedded files are starting
+points for both formats. Content and template CSS must stay within pagelayout's
+supported profiles. Use embedded `<style>` blocks, inline styles or the explicitly
+named CSS files. Linked stylesheets, CSS imports and other linked resources are
+not fetched. CSS read, syntax and profile errors report the source filename and
+preserve existing output; failed CSS does not fall back to the embedded styles.
 
 The library entry point is:
 
 ```go
-data, summary, err := demo.TwoPagePDF(ctx, fontFile)
+data, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
+    FontsFile:       mappingFile, // or FontFile: fontFile; exactly one is required
+    HTMLFile:        htmlFile, // empty selects embedded content
+    TemplateFile:    pageFile, // empty selects embedded page template
+    CSSFile:         contentCSSFile, // empty adds no content stylesheet
+    TemplateCSSFile: templateCSSFile, // empty adds no template stylesheet
+})
 ```
 
-It returns complete PDF bytes on success and leaves destination I/O to the
-caller. The command writes a temporary file beside the destination and renames
-it only after completion, preserving existing output on preparation, layout,
+It reads and closes its input files during the call, returns complete PDF bytes
+on success and leaves destination I/O to the caller. The command writes a
+temporary file beside the destination and renames it only after completion,
+preserving existing output on input, preparation, layout,
 painting or writing failure. Ctrl+C cancels at the pipeline's supported
 cancellation boundaries.
 
 ## What the example exercises
 
-The embedded [source](testdata/two-page.html) and
+By default, the embedded [source](testdata/two-page.html) and
 [page template](testdata/two-page-template.html) supply the entire layout.
 An authored `break-before:page` starts the second section. Pagelayout still
 selects the actual pages, fragments and continuations; there is no manual
@@ -60,8 +159,10 @@ The pages contain:
 
 The wiring in [pdf.go](pdf.go) follows the existing boundaries:
 
-1. `pagelayout/content` and `template` load the HTML/CSS.
-2. `pagelayout/preparation/typography` uses explicitly loaded OpenType services.
+1. `pagelayout/content` and `template` load the HTML/CSS, including any explicit
+   CSS file through their existing `LoadOptions.Stylesheets` inputs.
+2. `fontselection` loads the explicit file/mapping into a closed selection;
+   `pagelayout/preparation/typography` uses its style mapper and OpenType services.
 3. `pagelayout.Pagination` selects complete output; the preparation session
    closes before selected sequences are delivered with `Shipout`.
 4. `pagelayout/paint/typography.WalkPage` combines box traversal with
@@ -85,16 +186,25 @@ There is no display-list design or additional CSS paint-order policy here.
 ## Verification
 
 ```sh
-go test ./demo/...
-go test -race ./demo/...
+go test ./fontselection ./tycli ./demo/...
+go test -race ./fontselection ./tycli ./demo/...
 go build ./...
 go vet ./...
 ```
 
 The integration test parses the generated PDF strictly, checks both page sizes,
 frame attachment, page/receiver decoration, positioned glyph counts and selected
-atomic/continuation coverage. Failure tests verify cancellation, explicit-font
-errors and preservation of an existing output file.
+atomic/continuation coverage. File-input tests check that the same example
+produces identical bytes, that each input can be overridden independently, and
+that custom content selects one or three pages with the supplied sheet size.
+A shorter custom receiver spreads the embedded content over four pages.
+CSS tests check independent content/template overrides, actual pagination,
+author cascade precedence, empty stylesheets and filename-bearing failures.
+Font-mapping tests check emitted font programs and glyph IDs for family, weight,
+slant, first-match rules and explicit Hebrew fallback. The supplied tycli mapping
+reproduces the default PDF byte-for-byte.
+Failure tests verify cancellation, explicit-font errors, file/loader errors and
+preservation of an existing output file.
 
 For visual inspection, render both pages with Poppler:
 

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/carlos7ags/folio/reader"
@@ -17,8 +19,8 @@ import (
 
 const fixtureFont = "../../opentype/testdata/fonts/GentiumPlus-R.ttf"
 
-func TestTwoPagePDF(t *testing.T) {
-	data, summary, err := demo.TwoPagePDF(context.Background(), fixtureFont)
+func TestEmbeddedTwoPagePDF(t *testing.T) {
+	data, summary, err := demo.RenderPDF(context.Background(), demo.PDFOptions{FontFile: fixtureFont})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,20 +101,125 @@ func TestTwoPagePDF(t *testing.T) {
 	if bytes.Contains(data, []byte("/ToUnicode")) || bytes.Contains(data, []byte("/ActualText")) {
 		t.Fatal("demo unexpectedly introduced semantic text")
 	}
+	fromFiles, fileSummary, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+		FontFile: fixtureFont, HTMLFile: "testdata/two-page.html", TemplateFile: "testdata/two-page-template.html",
+	})
+	if err != nil || fileSummary != summary || !bytes.Equal(fromFiles, data) {
+		t.Fatalf("file inputs changed the embedded example: %+v, %v", fileSummary, err)
+	}
+	mapped, mappedSummary, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+		FontsFile: "../tycli/examples/fonts.yaml",
+	})
+	if err != nil || mappedSummary != summary || !bytes.Equal(mapped, data) {
+		t.Fatalf("tycli's mapping changed the embedded example: %+v, %v", mappedSummary, err)
+	}
+	emptyCSS := filepath.Join(t.TempDir(), "empty.css")
+	writeInput(t, emptyCSS, "")
+	unstyled, unstyledSummary, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+		FontFile: fixtureFont, CSSFile: emptyCSS, TemplateCSSFile: emptyCSS,
+	})
+	if err != nil || unstyledSummary != summary || !bytes.Equal(unstyled, data) {
+		t.Fatalf("empty CSS changed the embedded defaults: %+v, %v", unstyledSummary, err)
+	}
 }
 
-func TestTwoPagePDFFailuresPublishNoBytes(t *testing.T) {
+func TestPDFFailuresPublishNoBytes(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if data, _, err := demo.TwoPagePDF(ctx, fixtureFont); !errors.Is(err, context.Canceled) || data != nil {
+	if data, _, err := demo.RenderPDF(ctx, demo.PDFOptions{FontFile: fixtureFont}); !errors.Is(err, context.Canceled) || data != nil {
 		t.Fatalf("canceled: %d bytes, %v", len(data), err)
 	}
 	missing := filepath.Join(t.TempDir(), "missing.ttf")
-	if data, _, err := demo.TwoPagePDF(context.Background(), missing); !errors.Is(err, fs.ErrNotExist) || data != nil {
+	if data, _, err := demo.RenderPDF(context.Background(), demo.PDFOptions{FontFile: missing}); !errors.Is(err, fs.ErrNotExist) || data != nil {
 		t.Fatalf("missing font: %d bytes, %v", len(data), err)
 	}
-	if data, _, err := demo.TwoPagePDF(context.Background(), ""); err == nil || data != nil {
+	if data, _, err := demo.RenderPDF(context.Background(), demo.PDFOptions{}); err == nil || data != nil {
 		t.Fatalf("implicit font: %d bytes, %v", len(data), err)
+	}
+	if data, _, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+		FontFile: fixtureFont, FontsFile: "../tycli/examples/fonts.yaml",
+	}); err == nil || data != nil {
+		t.Fatalf("ambiguous fonts: %d bytes, %v", len(data), err)
+	}
+	if data, _, err := demo.RenderPDF(ctx, demo.PDFOptions{
+		FontsFile: "../tycli/examples/fonts.yaml",
+	}); !errors.Is(err, context.Canceled) || data != nil {
+		t.Fatalf("canceled mapping: %d bytes, %v", len(data), err)
+	}
+	for _, opts := range []demo.PDFOptions{
+		{FontFile: fixtureFont, HTMLFile: missing},
+		{FontFile: fixtureFont, TemplateFile: missing},
+		{FontFile: fixtureFont, CSSFile: missing},
+		{FontFile: fixtureFont, TemplateCSSFile: missing},
+		{FontsFile: missing},
+	} {
+		if data, _, err := demo.RenderPDF(context.Background(), opts); !errors.Is(err, fs.ErrNotExist) ||
+			data != nil || !strings.Contains(err.Error(), missing) {
+			t.Fatalf("missing input: %d bytes, %v", len(data), err)
+		}
+	}
+	invalid := filepath.Join(t.TempDir(), "invalid-template.html")
+	writeInput(t, invalid, "<html><body>No page-template definitions.</body></html>")
+	if data, _, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+		FontFile: fixtureFont, TemplateFile: invalid,
+	}); err == nil || data != nil || !strings.Contains(err.Error(), invalid) {
+		t.Fatalf("invalid template: %d bytes, %v", len(data), err)
+	}
+}
+
+func TestPDFFileInputsSelectActualPages(t *testing.T) {
+	dir := t.TempDir()
+	onePage, threePages, pageTemplate := filepath.Join(dir, "one.html"), filepath.Join(dir, "three.html"), filepath.Join(dir, "pages.html")
+	writeInput(t, onePage, "<html><body style='hyphens:none'><p>A short custom document.</p></body></html>")
+	writeInput(t, threePages, "<html><body style='hyphens:none'><p>First sheet.</p>"+
+		"<p style='break-before:page'>Second sheet.</p><p style='break-before:page'>Third sheet.</p></body></html>")
+	original, err := os.ReadFile("testdata/two-page-template.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Change the sheet and shorten the receiver. Overriding only the template
+	// must also lift the two-page check and paginate all embedded content.
+	writeInput(t, pageTemplate, strings.NewReplacer("640px", "720px", "880px", "960px", "732px", "450px").Replace(string(original)))
+	for _, tc := range []struct {
+		name, html, template string
+		pages                int
+		width, height        float64
+	}{
+		{"HTML only", onePage, "", 1, 480, 660},
+		{"template only", "", pageTemplate, 4, 540, 720},
+		{"both", threePages, pageTemplate, 3, 540, 720},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, summary, err := demo.RenderPDF(context.Background(), demo.PDFOptions{
+				FontFile: fixtureFont, HTMLFile: tc.html, TemplateFile: tc.template,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			document, err := reader.ParseWithOptions(data, reader.ReadOptions{Strictness: reader.StrictnessStrict})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if summary.Pages != tc.pages || document.PageCount() != tc.pages || summary.Glyphs == 0 {
+				t.Fatalf("selected output: %+v, PDF pages %d", summary, document.PageCount())
+			}
+			for i := range tc.pages {
+				page, err := document.Page(i)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if page.Width != tc.width || page.Height != tc.height {
+					t.Fatalf("sheet size: %g x %g", page.Width, page.Height)
+				}
+			}
+		})
+	}
+}
+
+func writeInput(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 

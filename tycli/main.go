@@ -14,14 +14,12 @@ import (
 	"sync"
 
 	"github.com/npillmayer/khipu/contracts"
-	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/typography/glyphing"
 	ot "github.com/npillmayer/typography/glyphing/adapter/opentype"
 	"github.com/npillmayer/typography/glyphing/paragraph"
 	"github.com/npillmayer/typography/render"
 	renderot "github.com/npillmayer/typography/render/adapter/opentype"
 	"github.com/thatisuday/commando"
-	"gopkg.in/yaml.v3"
 
 	"tytui/documentlayout"
 	"tytui/fontselection"
@@ -65,57 +63,6 @@ func main() {
 		}
 	})
 	registry.Parse(nil)
-}
-
-type fontMap struct {
-	Default   string   `yaml:"default"`
-	Fallbacks []string `yaml:"fallbacks"`
-	Rules     []struct {
-		Family string `yaml:"family"`
-		Weight int    `yaml:"weight"`
-		Slant  string `yaml:"slant"`
-		Path   string `yaml:"path"`
-	} `yaml:"rules"`
-}
-
-func loadFonts(path string) (*fontselection.Request, error) {
-	if path == "" {
-		return nil, fmt.Errorf("--fonts is required")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var m fontMap
-	d := yaml.NewDecoder(bytes.NewReader(data))
-	d.KnownFields(true)
-	if err := d.Decode(&m); err != nil {
-		return nil, fmt.Errorf("font mapping: %w", err)
-	}
-	var extra any
-	if err := d.Decode(&extra); err != io.EOF {
-		return nil, fmt.Errorf("font mapping must contain exactly one YAML document")
-	}
-	resolve := func(p string) string {
-		if p == "" || filepath.IsAbs(p) {
-			return p
-		}
-		return filepath.Join(filepath.Dir(path), p)
-	}
-	r := &fontselection.Request{Settings: fontselection.Settings{DefaultPath: resolve(m.Default), Size: 12 * dimen.BP}}
-	if m.Default == "" {
-		return nil, fmt.Errorf("font mapping requires default")
-	}
-	for _, p := range m.Fallbacks {
-		if p == "" {
-			return nil, fmt.Errorf("empty fallback path")
-		}
-		r.Fallbacks = append(r.Fallbacks, resolve(p))
-	}
-	for _, rule := range m.Rules {
-		r.Rules = append(r.Rules, fontselection.Rule{Family: rule.Family, Weight: rule.Weight, Slant: rule.Slant, Path: resolve(rule.Path)})
-	}
-	return r, nil
 }
 
 func run(o options, stdout, stderr io.Writer) error {
@@ -178,7 +125,7 @@ func run(o options, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	request, err := loadFonts(o.fonts)
+	request, err := fontselection.LoadMapping(o.fonts)
 	if err != nil {
 		return err
 	}

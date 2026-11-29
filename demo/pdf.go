@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/npillmayer/css-box-layout/layout"
@@ -25,6 +26,8 @@ import (
 	glyphot "github.com/npillmayer/typography/glyphing/adapter/opentype"
 	"github.com/npillmayer/typography/render"
 	renderot "github.com/npillmayer/typography/render/adapter/opentype"
+
+	"tytui/fontselection"
 )
 
 //go:embed testdata/two-page.html
@@ -38,29 +41,85 @@ type PDFSummary struct {
 	Pages, Glyphs, AtomicBoxes, ContinuedFragments int
 }
 
-// TwoPagePDF runs the embedded HTML/template fixture through preparation,
+// PDFOptions selects the demo's local inputs. Paths are relative to the working
+// directory. Empty HTMLFile and TemplateFile independently select the embedded
+// example. Set exactly one of FontFile (one local static TrueType font) or
+// FontsFile (tycli's YAML font mapping). Paths inside a mapping resolve against
+// its directory; family/weight/slant rules and coverage fallbacks are explicit.
+// CSSFile and TemplateCSSFile optionally add one author stylesheet after the
+// corresponding input's embedded styles. Pagelayout owns the normal CSS cascade.
+// These paths are also relative to the working directory. Linked resources are
+// not fetched, and the font path is not relative to either HTML input file.
+type PDFOptions struct {
+	FontFile        string
+	FontsFile       string
+	HTMLFile        string
+	TemplateFile    string
+	CSSFile         string
+	TemplateCSSFile string
+}
+
+// RenderPDF runs HTML content and a page-template collection through preparation,
 // pagination, selected-page delivery, paint traversal and PDF serialization.
-// fontFile is an explicit local static TrueType font; the example is tuned for
-// the sibling Gentium Plus Regular fixture. No font discovery or fallback occurs.
+// Both embedded inputs without added CSS retain the two-page example check,
+// tuned for the sibling Gentium Plus Regular fixture. With an HTML, template or
+// CSS file supplied, pagelayout determines the page count. No font discovery or
+// implicit substitution occurs; coverage fallback uses only the named fonts.
 //
 // Preparation closes before painting starts. Glyph selection, order, foreground
 // paint and atomic anchors come from the existing typography pipeline. The demo
 // places no glyphs or boxes itself and adds no semantic text or display list.
-// It returns complete bytes only after successful two-page delivery. The caller
-// owns destination I/O; changing the fixture or font may change its pagination.
-func TwoPagePDF(ctx context.Context, fontFile string) (data []byte, summary PDFSummary, err error) {
-	if ctx == nil || fontFile == "" {
-		return nil, summary, fmt.Errorf("demo: context and explicit font file required")
+// It returns complete bytes only after successful delivery. Input files are read
+// and closed during the call; the caller owns destination I/O. Input or rendering
+// failure returns no PDF bytes, and never falls back to an embedded input.
+func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSummary, err error) {
+	if ctx == nil {
+		return nil, summary, fmt.Errorf("demo: context required")
 	}
-	fonts := glyphot.Services{}
-	face, err := fonts.Load(ctx, fontFile, nil)
+	if (opts.FontFile == "") == (opts.FontsFile == "") {
+		return nil, summary, fmt.Errorf("demo: select exactly one of FontFile or FontsFile")
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, summary, err
+	}
+	html, err := readPDFInput(opts.HTMLFile, twoPageHTML)
 	if err != nil {
-		return nil, summary, fmt.Errorf("demo font: %w", err)
+		return nil, summary, fmt.Errorf("demo content: %w", err)
 	}
-	mapper, err := glyphing.NewStyleMapper(glyphing.SelectedFonts{
-		Default: face.Resource.ID(), Size: 12 * dimen.BP,
-		Faces: []glyphing.FaceEntry{face},
-	}, fonts)
+	pageTemplate, err := readPDFInput(opts.TemplateFile, twoPageTemplate)
+	if err != nil {
+		return nil, summary, fmt.Errorf("demo template: %w", err)
+	}
+	contentOptions := content.LoadOptions{SourceName: opts.HTMLFile}
+	if opts.CSSFile != "" {
+		css, err := readPDFInput(opts.CSSFile, "")
+		if err != nil {
+			return nil, summary, fmt.Errorf("demo content CSS: %w", err)
+		}
+		contentOptions.Stylesheets = []content.Stylesheet{{SourceName: opts.CSSFile, CSS: css}}
+	}
+	templateOptions := template.LoadOptions{SourceName: opts.TemplateFile}
+	if opts.TemplateCSSFile != "" {
+		css, err := readPDFInput(opts.TemplateCSSFile, "")
+		if err != nil {
+			return nil, summary, fmt.Errorf("demo template CSS: %w", err)
+		}
+		templateOptions.Stylesheets = []template.Stylesheet{{SourceName: opts.TemplateCSSFile, CSS: css}}
+	}
+	request := &fontselection.Request{Settings: fontselection.Settings{
+		DefaultPath: opts.FontFile, Size: 12 * dimen.BP,
+	}}
+	if opts.FontsFile != "" {
+		request, err = fontselection.LoadMapping(opts.FontsFile)
+		if err != nil {
+			return nil, summary, fmt.Errorf("demo fonts: %w", err)
+		}
+	}
+	selection, err := fontselection.Prepare(ctx, request)
+	if err != nil {
+		return nil, summary, fmt.Errorf("demo fonts: %w", err)
+	}
+	mapper, err := glyphing.NewStyleMapper(selection.Fonts, glyphot.Services{})
 	if err != nil {
 		return nil, summary, err
 	}
@@ -70,11 +129,11 @@ func TwoPagePDF(ctx context.Context, fontFile string) (data []byte, summary PDFS
 	if err != nil {
 		return nil, summary, err
 	}
-	source, err := content.Load(strings.NewReader(twoPageHTML), content.LoadOptions{})
+	source, err := content.Load(strings.NewReader(html), contentOptions)
 	if err != nil {
 		return nil, summary, fmt.Errorf("demo content: %w", err)
 	}
-	catalog, err := template.Load(strings.NewReader(twoPageTemplate), template.LoadOptions{})
+	catalog, err := template.Load(strings.NewReader(pageTemplate), templateOptions)
 	if err != nil {
 		return nil, summary, fmt.Errorf("demo template: %w", err)
 	}
@@ -114,7 +173,7 @@ func TwoPagePDF(ctx context.Context, fontFile string) (data []byte, summary PDFS
 	for _, span := range selected.Spans() {
 		pageCount += len(span.Selected().Pages())
 	}
-	if pageCount != 2 {
+	if opts.HTMLFile == "" && opts.TemplateFile == "" && opts.CSSFile == "" && opts.TemplateCSSFile == "" && pageCount != 2 {
 		return nil, summary, fmt.Errorf("demo fixture selected %d pages; expected two", pageCount)
 	}
 	err = session.Close()
@@ -168,4 +227,12 @@ func TwoPagePDF(ctx context.Context, fontFile string) (data []byte, summary PDFS
 		return nil, summary, err
 	}
 	return output.Bytes(), summary, nil
+}
+
+func readPDFInput(path, embedded string) (string, error) {
+	if path == "" {
+		return embedded, nil
+	}
+	data, err := os.ReadFile(path)
+	return string(data), err
 }
