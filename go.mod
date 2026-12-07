@@ -63,7 +63,8 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	github.com/mattn/go-runewidth v0.0.20 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
-	github.com/npillmayer/schuko v0.2.0-alpha.3.0.20211209143531-2d524c4964ff // indirect
+	github.com/npillmayer/arithm v0.0.0 // indirect
+	github.com/npillmayer/schuko v0.2.0-alpha.3.0.20261128202021-1177733594de // indirect
 	github.com/npillmayer/tree v0.0.0-20260127205735-9aa4bb66c981 // indirect
 	github.com/thatisuday/clapper v1.0.10 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
@@ -74,3 +75,5 @@ require (
 replace github.com/npillmayer/docrender => ../docrender
 
 replace github.com/npillmayer/pagelayout => ../pagelayout
+
+replace github.com/npillmayer/arithm => ../arithm

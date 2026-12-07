@@ -26,7 +26,7 @@ func pdfTransform(opts PDFOptions) print.Transform {
 				return nil
 			}
 		}
-		if recolor && op.Kind() == print.OpGlyphRun {
+		if recolor && (op.Kind() == print.OpGlyphRun || op.Role() == print.RoleMarker) {
 			replacement, err := op.WithColor(ink)
 			if err != nil {
 				return err

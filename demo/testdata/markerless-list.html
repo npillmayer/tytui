@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-size: 20px; hyphens: none; }
+    .list { list-style: none; padding-left: 24px; }
+    .item { margin-bottom: 4px; }
+    .accent { color: #b02030; }
+  </style>
+</head>
+<body>
+  <ul class="list">
+    <li class="item">First item with <span class="accent">colored text</span>.</li>
+    <li class="item"></li>
+    <li class="item">Second item
+      <ul class="list">
+        <li class="item" style="list-style-position: inside">Nested item.</li>
+      </ul>
+    </li>
+  </ul>
+</body>
+</html>

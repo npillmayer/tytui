@@ -36,6 +36,68 @@ go run ./demo/cmd/two-page-pdf \
 It produces two pages and exercises continued boxes, atomic interiors and
 explicit Hebrew fallback. The embedded inputs remain unchanged.
 
+A [markerless unordered-list example](testdata/markerless-list.html) exercises
+pagelayout's typed list projection, nested indentation, an empty item and retained
+text color:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/markerless-list.html \
+  -o output/pdf/markerless-list.pdf
+```
+
+Each `<ul>` uses authored `list-style:none`; the PDF contains no bullets. The
+integration test compares its complete PDF with equivalent ordinary blocks.
+A [second fixture](testdata/outside-list.html) supplies outside disc/circle/square
+markers, nested defaults, resolved item colors, an empty item and a continued
+item in a [small page template](testdata/outside-list-template.html):
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/outside-list.html \
+  -template demo/testdata/outside-list-template.html \
+  -o output/pdf/outside-list.pdf
+```
+
+This produces three pages with six retained geometric markers. The long item's
+bullet appears only on its first page. Marker size and color come from the source
+item; drawing uses no bullet font. `PDFSummary.Markers` counts emitted occurrences.
+Background suppression retains them; `TextColor` recolors markers with glyphs.
+Inside markers use the same drawing policy with fixed inline advance and baseline
+geometry. An empty item has a marker line; a block-first item has a separate
+marker-only paragraph. Later lines use the full width, without a hanging indent.
+This path uses `pagelayout/content`; the older document workbench has not acquired
+list support. See [the ownership and sizing contract](../doc/LIST-STYLE.md).
+
+Inside proofs:
+
+```sh
+go run ./demo/cmd/two-page-pdf \
+  -html demo/testdata/inside-list.html \
+  -template demo/testdata/outside-list-template.html \
+  -o output/pdf/inside-list.pdf
+```
+
+The first fixture produces four pages with seven markers, including empty, nested and block-first
+items. The [second fixture](testdata/inside-prefix.html) isolates a marker-only 17px receiving frame and a wider suffix
+frame; its repeated `M` word is a deterministic width control. The marker appears
+once, consumes no source bytes and is absent from the resumed text fragment.
+Both proofs use retained capture/rewrite/replay; no marker font is requested.
+The narrow proof sets `PDFOptions.LossPolicy` to the existing `pagelayout.LossPolicy{Page: 1}`:
+this removes split/underfill preferences from the experiment. Default scoring can
+prefer skipping the narrow receiver and completing on later pages; nil preserves
+that default. No scoring algorithm is changed.
+
+```go
+pdfBytes, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
+    FontFile: "../opentype/testdata/fonts/GentiumPlus-R.ttf",
+    HTMLFile: "demo/testdata/inside-prefix.html",
+    TemplateFile: "demo/testdata/inside-prefix-template.html",
+    LossPolicy: &pagelayout.LossPolicy{Page: 1},
+})
+// Check err, then write pdfBytes to output/pdf/inside-prefix.pdf.
+```
+
 To use the same YAML font mappings as `tycli`:
 
 ```sh
@@ -140,7 +202,7 @@ example. Omitting both keeps the original PDF output unchanged.
 atomic-box backgrounds and an unused frame's background accent. Borders remain
 in their established order. It does not replace backgrounds with white paint.
 `-text-color` accepts exactly `#RRGGBB` (case-insensitive hexadecimal) and paints
-every captured glyph run with that opaque color; quote it in the shell. An
+every captured glyph run and list marker with that opaque color; quote it in the shell. An
 explicit `'#000000'` selects black. Omission preserves captured colors; an empty
 or malformed value is an error. This is a CLI RGB notation, not a CSS expression.
 
@@ -161,7 +223,7 @@ data, summary, err := demo.RenderPDF(ctx, demo.PDFOptions{
     CSSFile:         contentCSSFile, // empty adds no content stylesheet
     TemplateCSSFile: templateCSSFile, // empty adds no template stylesheet
     SuppressBackgrounds: true, // optional: remove page/frame/box background fills
-    TextColor:      &color.NRGBA{R: 32, G: 64, B: 96, A: 255}, // nil preserves text paint
+    TextColor:      &color.NRGBA{R: 32, G: 64, B: 96, A: 255}, // nil preserves glyph and marker paint
 })
 ```
 

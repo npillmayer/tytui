@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><style>
+  body { font-size:20px; hyphens:none; color:#204060; }
+  ul { padding-left:24px; }
+  .circle { list-style-type:circle; color:#207040; }
+  .square { list-style-type:square; color:#b02030; }
+</style></head><body>
+<ul>
+  <li>This deliberately long item continues across receiving frames. Its bullet
+  belongs to the first selected line and appears only once. Subsequent lines
+  keep the same text width and their ordinary line heights. The retained drawing
+  remains available after paragraph preparation closes and no font is consulted
+  to draw the geometric symbol.</li>
+  <li></li>
+  <li class="circle">A green outlined circle.</li>
+  <li class="square">A red square.</li>
+  <li>Nested list:<ul><li>A default nested circle.</li></ul></li>
+</ul>
+</body></html>

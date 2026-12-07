@@ -36,7 +36,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	css := flags.String("css", "", "additional content CSS file (after embedded styles)")
 	templateCSS := flags.String("template-css", "", "additional page-template CSS file (after embedded styles)")
 	suppressBackgrounds := flags.Bool("suppress-backgrounds", false, "remove page, frame and box background fills; keep borders")
-	textColor := flags.String("text-color", "", "replace glyph paint with opaque #RRGGBB (default: preserve captured colors)")
+	textColor := flags.String("text-color", "", "replace glyph and marker paint with opaque #RRGGBB (default: preserve captured colors)")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return nil

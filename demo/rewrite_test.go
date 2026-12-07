@@ -19,7 +19,7 @@ func TestPDFTransformRolesOwnershipAndOrder(t *testing.T) {
 	var original []print.Op
 	for _, role := range []print.PaintRole{
 		print.RolePageBackground, print.RoleFrameBackground, print.RoleBoxBackground,
-		print.RoleBorder, print.RoleUnknown, print.RoleText,
+		print.RoleBorder, print.RoleUnknown, print.RoleText, print.RoleMarker,
 	} {
 		op, err := print.NewFillRect(print.Rect{X: -2, W: 10, H: 0}, color.NRGBA{}, role)
 		if err != nil {
@@ -60,9 +60,9 @@ func TestPDFTransformRolesOwnershipAndOrder(t *testing.T) {
 		suppress, recolor bool
 		indexes           []int
 	}{
-		{"suppress", true, false, []int{3, 4, 5, 6, 7, 8}},
-		{"recolor", false, true, []int{0, 1, 2, 3, 4, 5, 6, 7, 8}},
-		{"both", true, true, []int{3, 4, 5, 6, 7, 8}},
+		{"suppress", true, false, []int{3, 4, 5, 6, 7, 8, 9}},
+		{"recolor", false, true, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}},
+		{"both", true, true, []int{3, 4, 5, 6, 7, 8, 9}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ink := color.NRGBA{R: 12, G: 34, B: 56, A: 255}

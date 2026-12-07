@@ -10,10 +10,15 @@ output and the typography paint bridge. Docrender's neutral adapters feed
 go run ./demo/cmd/two-page-pdf
 ```
 
-Run from this module directory with sibling `pagelayout` and `docrender`
+Run from this module directory with sibling `pagelayout`, `docrender` and `arithm`
 checkouts in addition to the dependencies below. The output is
 `output/pdf/two-page-demo.pdf`; the example uses an explicit local Gentium Plus
 font. Future integration examples and interactive experiments belong in tytui.
+The [markerless-list fixture](demo/testdata/markerless-list.html) exercises
+`list-style:none` through pagelayout. The [outside-list fixture](demo/testdata/outside-list.html)
+adds geometric discs, circles and squares, including empty and continued items.
+The [inside-list fixture](demo/testdata/inside-list.html) adds inline advance,
+marker-only lines and retained continuation through the same owning modules. See the [list integration status](doc/LIST-STYLE.md).
 Optional `-html PATH` and `-template PATH` flags replace either embedded input;
 custom documents use the page count selected by pagelayout. `-fonts FILE`
 accepts the same YAML font mappings as tycli, as an alternative to `-font FILE`.

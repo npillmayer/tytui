@@ -43,7 +43,7 @@ var twoPageTemplate string
 // Pages counts successful PDF replays. Other counts describe material visited
 // during capture and may include a page whose capture, rewrite or replay failed.
 type PDFSummary struct {
-	Pages, Glyphs, AtomicBoxes, ContinuedFragments int
+	Pages, Glyphs, AtomicBoxes, ContinuedFragments, Markers int
 }
 
 // PDFOptions selects local inputs and optional print paint. Paths are relative to the working
@@ -57,11 +57,14 @@ type PDFSummary struct {
 // not fetched, and the font path is not relative to either HTML input file.
 //
 // SuppressBackgrounds removes page, frame and box background fills after capture,
-// retaining borders. TextColor optionally replaces every glyph run's paint; nil
-// preserves its captured color. The color is copied before processing inputs.
+// retaining borders and markers. TextColor optionally replaces glyph and marker
+// paint; nil preserves captured colors. The color is copied before processing inputs.
 // Both options leave geometry, glyph order and selected-page counts unchanged.
 // PDF paint support remains a replay check (currently opaque or transparent).
 type PDFOptions struct {
+	// LossPolicy optionally supplies existing pagelayout scoring weights for a
+	// controlled experiment. Nil preserves the library's default scoring.
+	LossPolicy          *pagelayout.LossPolicy
 	FontFile            string
 	FontsFile           string
 	HTMLFile            string
@@ -177,6 +180,7 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 	run, err := pagelayout.NewPagination(pagelayout.PaginationConfig{
 		Plan: plan, Catalog: catalog, Prepared: prepared, Session: session,
 		Fitter: prep.FittingAdapter(),
+		Policy: opts.LossPolicy,
 	})
 	if err != nil {
 		return nil, summary, err
@@ -210,6 +214,11 @@ func RenderPDF(ctx context.Context, opts PDFOptions) (data []byte, summary PDFSu
 			captured, err := print.CapturePage(ctx, .75*float64(info.Width), .75*float64(info.Height),
 				func(target print.Target) error {
 					decorations := pgprint.Decorations(target)
+					drawMarker := decorations.Marker
+					decorations.Marker = func(m content.PlacedMarker, rect layout.Rect) error {
+						summary.Markers++
+						return drawMarker(m, rect)
+					}
 					drawGlyphs := typrint.FragmentGlyphs(target)
 					drawBox := decorations.Box
 					decorations.Box = func(box content.FitContainer, rect layout.Rect) error {
