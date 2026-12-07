@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/carlos7ags/folio/reader"
+	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/pagelayout"
 	"github.com/npillmayer/pagelayout/content"
 	"tytui/demo"
@@ -159,5 +160,33 @@ func TestInsideMarkerOnlyFrameAndWiderSuffix(t *testing.T) {
 	}
 	if curves != 4 {
 		t.Fatal("marker duplicated on resumed suffix", curves)
+	}
+}
+
+func TestListMarkerRTLPDFAdmission(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "direction.html")
+	for _, position := range []string{"inside", "outside"} {
+		writeInput(t, path, `<body style="hyphens:none"><ul style="padding-left:24px;list-style:disc `+position+`"><li dir="rtl">abc</li></ul></body>`)
+		data, summary, err := demo.RenderPDF(t.Context(), demo.PDFOptions{FontFile: fixtureFont, HTMLFile: path})
+		var detail *content.LoadError
+		if data != nil || summary != (demo.PDFSummary{}) || !errors.As(err, &detail) || !errors.Is(err, layout.ErrUnsupportedList) {
+			t.Fatalf("unsupported RTL marker produced output: %+v, %v", summary, err)
+		}
+		if ds := detail.Diagnostics(); len(ds) != 1 || ds[0].Code != "profile.list-marker" || ds[0].CSS.Value != "rtl" || ds[0].Source.Name != path {
+			t.Fatal("lost source diagnostic", ds)
+		}
+		for _, tc := range []struct {
+			style, body string
+			markers     int
+		}{
+			{"disc " + position, `<li dir="ltr"><bdi dir="rtl">abc</bdi></li>`, 1},
+			{"none " + position, `<li dir="rtl">abc</li>`, 0},
+		} {
+			writeInput(t, path, `<body style="hyphens:none"><ul style="padding-left:24px;list-style:`+tc.style+`">`+tc.body+`</ul></body>`)
+			data, summary, err := demo.RenderPDF(t.Context(), demo.PDFOptions{FontFile: fixtureFont, HTMLFile: path})
+			if err != nil || len(data) == 0 || summary.Pages != 1 || summary.Markers != tc.markers || summary.Glyphs != 3 {
+				t.Fatalf("supported direction failed: %+v, %v", summary, err)
+			}
+		}
 	}
 }
