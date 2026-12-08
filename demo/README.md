@@ -66,6 +66,8 @@ Background suppression retains them; `TextColor` recolors markers with glyphs.
 Inside markers use the same drawing policy with fixed inline advance and baseline
 geometry. An empty item has a marker line; a block-first item has a separate
 marker-only paragraph. Later lines use the full width, without a hanging indent.
+Visible markers require a resolved LTR source item; RTL text within an LTR item
+and markerless RTL items remain supported. RTL marker placement is deferred.
 This path uses `pagelayout/content`; the older document workbench has not acquired
 list support. See [the ownership and sizing contract](../doc/LIST-STYLE.md).
 
@@ -83,6 +85,11 @@ items. The [second fixture](testdata/inside-prefix.html) isolates a marker-only 
 frame; its repeated `M` word is a deterministic width control. The marker appears
 once, consumes no source bytes and is absent from the resumed text fragment.
 Both proofs use retained capture/rewrite/replay; no marker font is requested.
+The [fractional-edge regression](list_fractional_test.go) checks three inside
+shapes, empty/text items and an auto-width atomic interior with fractional padding
+in a 100px frame. It verifies PDF operations after preparation closes. CSS core
+owns width reconstruction; pagelayout preserves intrinsic bounds through the
+paragraph adapter. The demo supplies only integration evidence.
 The narrow proof sets `PDFOptions.LossPolicy` to the existing `pagelayout.LossPolicy{Page: 1}`:
 this removes split/underfill preferences from the experiment. Default scoring can
 prefer skipping the narrow receiver and completing on later pages; nil preserves

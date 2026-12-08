@@ -18,7 +18,11 @@ The [markerless-list fixture](demo/testdata/markerless-list.html) exercises
 `list-style:none` through pagelayout. The [outside-list fixture](demo/testdata/outside-list.html)
 adds geometric discs, circles and squares, including empty and continued items.
 The [inside-list fixture](demo/testdata/inside-list.html) adds inline advance,
-marker-only lines and retained continuation through the same owning modules. See the [list integration status](doc/LIST-STYLE.md).
+marker-only lines and retained continuation through the same owning modules.
+The [fractional-edge regression](demo/list_fractional_test.go) checks retained PDF
+output with padded list items and an auto-width atomic interior. Visible markers
+currently require LTR source items; markerless RTL items and bidi text within LTR
+items remain supported. See the [list integration status](doc/LIST-STYLE.md).
 Optional `-html PATH` and `-template PATH` flags replace either embedded input;
 custom documents use the page count selected by pagelayout. `-fonts FILE`
 accepts the same YAML font mappings as tycli, as an alternative to `-font FILE`.
