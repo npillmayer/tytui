@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/npillmayer/khipu/dimen"
 	typestyle "github.com/npillmayer/typography/style"
@@ -12,6 +13,7 @@ import (
 	domdimen "github.com/npillmayer/w3c-dom/dimen"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 	"github.com/npillmayer/w3c-dom/styledtree"
+	unicodebidi "golang.org/x/text/unicode/bidi"
 )
 
 // Isolate supplies zero-byte bidi markup; it does not change source coordinates.
@@ -110,8 +112,9 @@ func (e *Extraction) BidiMarkup() (bidi.OutOfLineBidiMarkup, error) {
 		stack = append(stack, span.End)
 	}
 	boundaries := make(map[uint64]int)
+	authored := make(map[uint64]int)
 	for _, span := range e.Isolates {
-		if span.Start >= span.End || span.End > uint64(len(e.Text)) {
+		if span.Start >= span.End || span.End > uint64(len(e.Text)) || !utf8.ValidString(e.Text[span.Start:span.End]) {
 			return nil, fmt.Errorf("invalid bidi isolate range")
 		}
 		open := bidi.MarkupLRI
@@ -120,11 +123,39 @@ func (e *Extraction) BidiMarkup() (bidi.OutOfLineBidiMarkup, error) {
 		} else if span.Direction != bidi.LeftToRight {
 			return nil, fmt.Errorf("invalid isolate direction")
 		}
-		if boundaries[span.Start]&^bidi.MarkupPDI != 0 || boundaries[span.End]&bidi.MarkupPDI != 0 {
+		if authored[span.Start]&^bidi.MarkupPDI != 0 || authored[span.End]&bidi.MarkupPDI != 0 {
 			return nil, fmt.Errorf("coincident nested bidi boundaries are unsupported")
 		}
-		boundaries[span.Start] |= open
-		boundaries[span.End] |= bidi.MarkupPDI
+		authored[span.Start] |= open
+		authored[span.End] |= bidi.MarkupPDI
+		// External isolates follow their source span across bidi scopes. End
+		// before each class-B separator and reopen after it, without inserting
+		// bytes. Separator-only pieces need no directional text markup.
+		add := func(start, end uint64) error {
+			if start == end {
+				return nil
+			}
+			if boundaries[start]&^bidi.MarkupPDI != 0 || boundaries[end]&bidi.MarkupPDI != 0 {
+				return fmt.Errorf("coincident nested bidi boundaries are unsupported")
+			}
+			boundaries[start] |= open
+			boundaries[end] |= bidi.MarkupPDI
+			return nil
+		}
+		start := span.Start
+		for off, r := range e.Text[span.Start:span.End] {
+			props, _ := unicodebidi.LookupRune(r)
+			if props.Class() == unicodebidi.B {
+				at := span.Start + uint64(off)
+				if err := add(start, at); err != nil {
+					return nil, err
+				}
+				start = at + uint64(utf8.RuneLen(r))
+			}
+		}
+		if err := add(start, span.End); err != nil {
+			return nil, err
+		}
 	}
 	return func(pos uint64) int { return boundaries[pos] }, nil
 }

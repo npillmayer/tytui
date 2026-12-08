@@ -52,7 +52,7 @@ func TestInvocationPreparationMeasureThenLayout(t *testing.T) {
 			if calls.shape != 1 || calls.coverage == 0 {
 				t.Fatal("fixture did not prepare text", calls)
 			}
-			request := khipu.MeasureRequest{Atomics: []khipu.AtomicIntrinsic{{ID: p.input.Anchors[0].ID, MinAdvance: 10 * dimen.BP, MaxAdvance: 20 * dimen.BP}}}
+			request := paragraph.MeasureRequest{Atomics: []khipu.AtomicIntrinsic{{ID: p.input.Anchors[0].ID, MinAdvance: 10 * dimen.BP, MaxAdvance: 20 * dimen.BP}}}
 			measure := func(want khipu.IntrinsicWidths) {
 				t.Helper()
 				before := *calls
@@ -186,7 +186,7 @@ func TestPreparationFailureAndRetryPreserveCompletedGroups(t *testing.T) {
 	if len(i.prepared) != 1 || i.prepared[first.GroupID] != p || len(i.groups) != 0 || len(i.started) != 0 {
 		t.Fatal("partial preparation retained or earlier preparation lost")
 	}
-	if _, err := p.paragraph.MeasureIntrinsic(khipu.MeasureRequest{}); err != nil {
+	if _, err := p.paragraph.MeasureIntrinsic(paragraph.MeasureRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := i.prepareGroup(second.node, second.OwnerID); err != nil {
@@ -257,7 +257,7 @@ func TestFailedFinalCallbackKeepsPreparationButRejectsRepeat(t *testing.T) {
 	if err != nil || cached != p {
 		t.Fatal("final failure invalidated preparation", err)
 	}
-	if _, err := p.paragraph.MeasureIntrinsic(khipu.MeasureRequest{Atomics: []khipu.AtomicIntrinsic{{ID: p.input.Anchors[0].ID}}}); err != nil {
+	if _, err := p.paragraph.MeasureIntrinsic(paragraph.MeasureRequest{Atomics: []khipu.AtomicIntrinsic{{ID: p.input.Anchors[0].ID}}}); err != nil {
 		t.Fatal(err)
 	}
 }

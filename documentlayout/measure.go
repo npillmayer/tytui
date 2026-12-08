@@ -6,6 +6,7 @@ import (
 	box "github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/khipu"
 	"github.com/npillmayer/khipu/dimen"
+	"github.com/npillmayer/typography/glyphing/paragraph"
 )
 
 // MeasureInline consumes invocation-scoped CSS views without retaining them.
@@ -24,7 +25,7 @@ func (i *invocation) MeasureInline(request box.InlineMeasureRequest) (box.Intrin
 	if err != nil {
 		return box.IntrinsicWidths{}, err
 	}
-	widths, err := p.paragraph.MeasureIntrinsic(khipu.MeasureRequest{Atomics: atoms})
+	widths, err := p.paragraph.MeasureIntrinsic(paragraph.MeasureRequest{Atomics: atoms})
 	if err != nil {
 		return box.IntrinsicWidths{}, err
 	}
