@@ -78,7 +78,7 @@ func (d *Document) resolvedStyles(selected int) (map[int]typestyle.Style, error)
 
 func typographyStyle(s textstyle.Style) (typestyle.Style, error) {
 	// Keep the conversion explicit even though these libraries currently share
-	// 65536 DU per big point. In particular, khipu's PX/PT constants differ.
+	// 65536 DU per big point. DOM CSS points and khipu printer points differ.
 	size := math.Round(float64(s.FontSize) * float64(dimen.BP) / float64(domdimen.BP))
 	if math.IsNaN(size) || math.IsInf(size, 0) || size < 1 || size >= float64(dimen.Fil) {
 		return typestyle.Style{}, fmt.Errorf("computed font-size is outside typography's finite range")

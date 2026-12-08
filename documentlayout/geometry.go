@@ -6,7 +6,7 @@ import (
 	"github.com/npillmayer/khipu/dimen"
 )
 
-const duPerCSSPixel = 49152.0 // 96 CSS px = 72 big points; dimen.PX is not CSS px.
+const duPerCSSPixel = 49152.0 // 96 CSS px = 72 big points.
 
 // Convert each primitive once, never a pre-summed margin box. Check the rounded
 // value before the integer cast, including the reserved fill-sentinel domain.

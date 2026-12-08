@@ -263,7 +263,7 @@ prepared policy; the independent paragraph pipeline and replay are unchanged.
 
 Convert each CSS border dimension and margin separately with
 `round(px * 49152)` (ties away from zero), checking the finite DU domain before
-casting. Derive advances only after conversion. `dimen.PX` is not a CSS-pixel unit.
+casting. Derive advances only after conversion. One CSS pixel is 3/4 big point.
 Paragraph geometry stays float64 big points. Only CSS-facing extents and border
 origins use `points * 4/3`, checked before and after float32 narrowing. The error
 budget is half a DU per primitive plus float32 rounding at the CSS boundary.

@@ -166,7 +166,7 @@ func (d *Document) flowInvocation(request FlowRequest, config Config) (*invocati
 }
 
 // Check the float64 primitive and rounded DU before casting; never narrow frame
-// coordinates through float32 or substitute dimen.PX for the CSS conversion.
+// coordinates through float32; 96 CSS pixels equal 72 big points.
 func frameDU(px float64, signed bool) (dimen.DU, error) {
 	v := math.Round(px * duPerCSSPixel)
 	if math.IsNaN(px) || math.IsInf(px, 0) || (!signed && px < 0) || math.Abs(px*duPerCSSPixel) >= float64(dimen.Fil) || math.Abs(v) >= float64(dimen.Fil) {

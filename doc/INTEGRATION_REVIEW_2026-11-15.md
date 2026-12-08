@@ -138,9 +138,9 @@ spans and retained logical source correspondence.
 
 The unit boundary is explicit: CSS uses float32 pixels; input lengths become DU
 by rounding each primitive independently with `px * 49152`. Paragraph placements
-retain float64 big points; CSS summaries convert with `points * 4/3`. Do not replace
-this with khipu's differently defined `dimen.PX` or round a sum of CSS primitives
-instead of the independently converted values.
+retain float64 big points; CSS summaries convert with `points * 4/3`. One CSS
+pixel is 3/4 big point. Round each CSS primitive independently before summing
+the converted values.
 
 ## Gaps to prioritize
 
