@@ -3,7 +3,11 @@
 Status: **TYPE-WS-01 is implemented (2026-12-08)** against unchanged WS-00
 fixtures: source-backed LF, blank-line assembly, bidi scopes, CSS isolate
 continuation and retained output. CSS whitespace admission remains unchanged. The contract in section 3 is agreed;
-the wider whitespace programme remains proposed. This plan covers
+the wider whitespace programme remains proposed. The agreed tab policy
+(2026-12-09) is fixed expansion to four spaces; CSS tab-stop support is deferred.
+The agreed `pre` target is unwrapped lines with visible horizontal text overflow;
+its box-owned fitting permission is planned, not implemented. Section 5 gives
+the active five-PR sequence. This plan covers
 pagelayout's source loading, immutable preparation,
 finite fitting and page selection. Conceptual API names describe responsibilities,
 not delivered interfaces. Section 7 lists the remaining decisions.
@@ -19,9 +23,9 @@ The current boundary spans several packages:
 
 | Component | Current behavior and limitation |
 | --- | --- |
-| `w3c-dom/style/textstyle` | Resolves all six whitespace keywords and the HTML `pre` hint before detachment. It describes policy; it does not transform text. Checked `tab-size` support is missing. |
+| `w3c-dom/style/textstyle` | Resolves all six whitespace keywords and the HTML `pre` hint before detachment. It describes policy; it does not transform text. Checked `tab-size` support is not required by the agreed fixed-expansion profile. |
 | `pagelayout/content` | Audits authored declarations and effective styles for `white-space:normal`, projects `layout.WhiteSpaceNormal`, and calls `text.NormalizeNormal` for each complete normalized inline group. |
-| `css-box-layout` | Has all six `layout.WhiteSpace` values and mode-aware anonymous-box suppression. Its shared text transformer implements `normal`; the enum alone does not provide preserved-space layout. |
+| `css-box-layout` | Has all six `layout.WhiteSpace` values and mode-aware anonymous-box suppression. Its shared text transformer implements `normal`; the enum alone does not provide preserved-space layout. Finite structural fitting rejects excess paragraph/fragment width; whole-scope completion can retain overflow. |
 | `pagelayout/preparation/typography` | Independently rejects non-normal whitespace during preflight. It carries source policy, processed bytes, source maps, atomic occurrences and out-of-band events into reusable preparation. |
 | `typography` / `khipu` | Provide reusable shaping, measurement, line breaking, exact suffix fitting and freezing. Khipu retains LF as independent `KTHardBreak` knots through both breakers and freezing; typography supplies source-style blank-line struts and independent bidi scopes. Preserved-space and no-wrap policies remain open. Fixed spacing controls elasticity, not preservation. |
 
@@ -39,16 +43,55 @@ updates.
 
 ## 2. Target profile and scope
 
-The target modes are:
+The CSS mode semantics and current delivery scope are below. Our input profile
+deliberately replaces CSS tab handling with the four-space rule following the table.
 
-| Mode | Segment breaks | Spaces/tabs | Soft wrapping | Trailing spaces |
-| --- | --- | --- | --- | --- |
-| `normal` | Collapse | Collapse | Yes | Remove |
-| `nowrap` | Collapse | Collapse | No | Remove |
-| `pre-line` | Preserve | Collapse | Yes | Remove |
-| `pre` | Preserve | Preserve | No | Preserve |
-| `pre-wrap` | Preserve | Preserve | Yes | CSS hanging rules |
-| `break-spaces` | Preserve | Preserve | Yes, including after preserved spaces | Retained for wrapping |
+| Mode | Segment breaks | Spaces/tabs | Soft wrapping | Trailing spaces | Scope |
+| --- | --- | --- | --- | --- | --- |
+| `normal` | Collapse | Collapse | Yes | Remove | Existing baseline |
+| `nowrap` | Collapse | Collapse | No | Remove | Planned no-wrap increment |
+| `pre-line` | Preserve | Collapse | Yes | Remove | Optional increment; not required for `pre` |
+| `pre` | Preserve | Preserve | No | Preserve | Priority delivery target |
+| `pre-wrap` | Preserve | Preserve | Yes | CSS hanging rules | Deferred until further notice |
+| `break-spaces` | Preserve | Preserve | Yes, including after preserved spaces | Retained for wrapping | Deferred until further notice |
+
+**Segment breaks** are source-text newline sequences as defined by the document
+language; for our decoded HTML input these are normally LF characters. They are
+not paragraph boundaries or soft wraps introduced to fit a line. CSS decides
+whether to collapse them as whitespace or preserve them as forced line breaks.
+
+`pre-line` preserves source newlines while collapsing spaces/tabs and allowing
+soft wrapping. `pre` additionally preserves spaces/tabs and disables soft
+wrapping. They share the hard-break machinery, but implementing or admitting
+`pre-line` is not a prerequisite for `pre`.
+
+**Agreed tab policy (2026-12-09):** the intended route is Markdown → Hugo
+preprocessing → HTML/CSS → TySE → PDF. Most tabs are expected to have been
+expanded upstream. Replace every remaining U+0009 with exactly four U+0020
+spaces during source processing, before bidi analysis and shaping. This applies
+at any position, including after text and beside another tab; it does not advance
+to a tab stop. In `pre`, all four spaces survive. Collapsing modes subsequently
+apply their usual space-collapse rules, retaining current `normal` output.
+
+This is an intentional application-profile departure from CSS, not a new CSS
+default. `tab-size` does not control expansion; checked tab properties,
+position-dependent tab metrics and tab-stop algorithms are deferred until further
+notice. Existing property admission is unchanged by this planning decision.
+Four spaces use the applicable source font/style; no monospace font or physical
+column width is implied. Source maps retain the original one-byte tab occurrence.
+
+**Agreed `pre` overflow policy (2026-12-09):** within an effective `pre` region,
+only explicit line breaks end lines before EOF. Preserve indentation and trailing
+spaces; suppress optional and discretionary wrapping even when a line is wider
+than its containing box. Keep the actual line width and permit its horizontal
+text overflow to be drawn. No automatic font shrinking or clipping is introduced.
+
+The intended CSS effect is `white-space: pre; overflow: visible`, using
+[CSS Overflow's visible behavior](https://www.w3.org/TR/css-overflow-3/#valdef-overflow-visible).
+The allocated box width stays distinct from the extent of its contents. This
+does not add the full CSS overflow property family, scrolling or clipping to the
+loader. Section 4 specifies the limited, box-owned permission for finite fitting;
+ordinary text, structural boxes and vertical fitting keep their existing checks.
 
 This is a summary, not an algorithm. Use the
 [CSS Text whitespace rules](https://www.w3.org/TR/css-text-3/#white-space-property),
@@ -56,11 +99,15 @@ This is a summary, not an algorithm. Use the
 [line-breaking details](https://www.w3.org/TR/css-text-3/#line-break-details)
 to derive reviewed fixture expectations. Record the specification revision with
 those fixtures. In particular, terminal breaks, hanging and atomic boundaries
-need individual cases rather than inference from this table.
+need individual cases rather than inference from this table. The explicit tab
+exception above takes precedence over CSS tab-sizing expectations.
 
-Recommended delivery order is `nowrap` and `pre-line`, then `pre`, then
-`pre-wrap` and `break-spaces`. Blank-line assembly and exact resumption belong
-**before the first delivery gate**, not in the last preserved-space stage.
+Priority (2026-12-09): deliver `pre` through source processing, preserved spaces,
+no-wrap operations and fixed tab expansion. `nowrap` can provide an early no-wrap gate;
+`pre-line` is an optional smaller integration exercise, not a blocking delivery
+gate. `pre-wrap`, `break-spaces` and their hanging/wrapping-space work packages
+are postponed until explicitly resumed. Blank-line assembly and exact resumption
+are already implemented below the CSS admission boundary.
 
 Other profile limits remain: normal line height, current bidi/isolate support,
 explicit none/manual hyphenation, supported block/inline/atomic structures and
@@ -78,13 +125,13 @@ normal processing needs explicit expectations and review.
 
 | Owner | Required responsibility |
 | --- | --- |
-| `w3c-dom` | Checked source grammar, inheritance, defaults and detached computed `tab-size`; retain existing whitespace/HTML semantics. No font discovery or text transformation. |
-| `css-box-layout/text` | Pure source-aware whitespace processing, with run modes, inline ancestry and atomic fences. Return processed bytes, complete mappings and line-policy facts. |
-| `css-box-layout/layout` | Preserve mode-aware box generation and owner defaults. Keep structural fitting consistent with line extents, blank-line participation and any explicit hanging metrics. |
-| `pagelayout/content` | Build processing input from normalized provenance, project computed modes, preserve source identities, and publish copied neutral group data. Maintain authored and effective profile checks. |
+| `w3c-dom` | Retain existing whitespace/HTML semantics. No tab-property extension is needed for this profile; no font discovery or text transformation. |
+| `css-box-layout/text` | Pure source-aware whitespace processing, with run modes, inline ancestry and atomic fences. Support the caller's explicit fixed tab expansion without redefining shared CSS defaults. Return processed bytes, complete mappings and line-policy facts. |
+| `css-box-layout/layout` | Preserve mode-aware box generation and owner defaults. Distinguish allocated geometry from content bounds, and honor explicit box-owned horizontal text-overflow permission during paragraph selection and fragment composition. Keep vertical/structural bounds strict; hanging remains deferred. |
+| `pagelayout/content` | Select the four-space input policy and initial `pre` overflow profile, build processing input from normalized provenance, project computed modes, preserve source identities, and publish copied neutral group data. Carry permission and bounds through final composition; maintain authored and effective profile checks. |
 | `pagelayout/preparation/typography` | Translate detached CSS policy into neutral typography operations, convert units, validate the entire document before services, and map source coverage/events back from selected fragments. |
-| `khipu` | Neutral wrapping, preserved-space, hard-break and tab operations; common candidate metrics, intrinsic widths, both breakers, exact checkpoints and frozen advances. No DOM or CSS-core imports. |
-| `typography` | Carry those operations through paragraph preparation, shaping and bidi boundaries, font-dependent tab metrics, line-height assembly and finite prefix selection. No concrete font provider dependency. |
+| `khipu` | Neutral wrapping, preserved-space and hard-break operations; common candidate metrics, intrinsic widths, both breakers, exact checkpoints and frozen advances. Expanded tabs arrive as ordinary spaces. No DOM or CSS-core imports. |
+| `typography` | Carry those operations through paragraph preparation, shaping and bidi boundaries, line-height assembly and finite prefix selection. No tab-specific metric service or concrete font provider dependency. |
 | `cords` / `uax` | Provide styled-paragraph construction and Unicode bidi resolution that preserve separator semantics and source coordinates. Typography coordinates their use; CSS adapters supply markup-derived isolate boundaries. |
 | Root `pagelayout` | Preserve factual activation, span boundaries, progress, page rejection and deterministic search. Explicitly guard constrained exploration against newly admitted but unproven modes. |
 | `extension`, `paint`, `paint/typography` | Preserve policy through exposed preparation/filling/extraction; inspect and paint selected frozen lines without text reconstruction or re-layout. |
@@ -124,23 +171,26 @@ The processing result needs:
 - Mode/policy ranges and resolved wrapping-boundary facts.
 - Preserved LF bytes and their source/style context. Khipu derives explicit
   break items from these bytes; no duplicate input `Breaks` slice is required.
-  Tab metadata remains to be designed separately from atomic markers and
-  owning-link/page-break events.
+- Expansion mappings from each source tab to its four processed spaces, composed
+  with any subsequent collapsing/omission. The spaces inherit the tab's source
+  style and paint context. No tab occurrences or intervals enter typography.
 - The source/style context needed to assemble a line even when it has no glyphs.
 
 Collapse across adjacent nodes where required, including differently painted
 runs. Preserve first-contributor styling for collapsed bytes and all contributors
 in mappings. Do not trim each run independently. Separate preprocessing from
-line-dependent trimming, tab positioning and hanging. Keep `NormalizeNormal`
+line-dependent trimming and deferred hanging. Keep `NormalizeNormal`
 only if it remains a useful entry point into the same implementation; do not
 maintain a parallel compatibility algorithm.
 
 Extend `content.GroupInput` with detached whitespace data rather than encoding
 policy in paint or overloading `AtomicOccurrence`/`GroupEvent`. Update every
 copy, validation, extraction and inspection path together. An immutable prepared
-group owns its copied plan; per-width tab advances and selected line edges belong
-to execution/frozen results. A tab interval must not become a cache of advances
-from an earlier frame.
+group owns its copied plan; selected line edges belong to execution/frozen
+results. Tab expansion happens once, independently of frame width. Prefer actual
+U+0020 expansion so bidi, shaping and breaking share one processed text. Mapping
+an expanded range back to its source must identify the original tab, not invent
+four source bytes or consume the source occurrence four times.
 
 ### Typography operations
 
@@ -152,32 +202,33 @@ agreed contract below; they do not require a separate force-override input API.
 Neither no-wrap restrictions nor discretionary replacements may bypass them.
 Never split an inseparable shaping cluster to honor a contradictory override.
 
+Compile this policy during preparation: retained fixed-width spaces and prohibited
+optional boundaries are ordinary prepared material to the breakers. The shaper
+receives U+0020, not substitute characters. This is the intended semantic masking;
+neither breaker needs CSS-mode branches. Keep source identity available for bidi,
+coverage and metrics. In particular, relabeling glue as text must not accidentally
+change trailing-space bidi treatment or which material shelters adjacent spaces
+from trimming. Small shared classification changes may be necessary.
+
 Explicit controls must survive even if a shaper emits no glyph. Conversely, do
 not let a newline or tab become a visible missing-glyph box. Boundary processing,
 bidi and shaping need a common source coordinate system; do not repair mismatches
 by injecting characters. Preserve the existing style boundary and keep neutral
 whitespace policy separate from font/feature and paint identity.
 
-For `tab-size`, the CSS default is 8; it is inherited and computes to a
-nonnegative number or absolute length. A number uses the nearest block
-container's space advance. See
-[tab sizing](https://www.w3.org/TR/css-text-3/#tab-size-property).
-The checked DOM value must retain number versus length. Resolve source-relative
-lengths before detachment and font-dependent intervals through explicit metrics
-services later. Use the source block's context, never the receiving template's
-font or a convenient adjacent inline run.
+The agreed tab expansion requires no tab knot, font-dependent tab interval or
+position-dependent candidate evaluator. Once source processing has substituted
+the four spaces, use the same preservation, shaping and width rules as for
+authored spaces. CSS-compliant [tab sizing](https://www.w3.org/TR/css-text-3/#tab-size-property)
+is a separate deferred feature, not a prerequisite for `pre`.
 
-One neutral candidate-line evaluator must account for position-dependent tabs
-in breaking, intrinsic sizing and freezing. Bind it to the actual inline origin,
-direction and receiver geometry for each execution. Expanding a tab to a fixed
-count of spaces, or repeatedly laying out from an adapter to guess widths, is
-outside the proposed contract.
-
-Line results must distinguish occupied/allocated width, fitting width and hanging
-extent where these differ. Source whitespace need not have glyph ink. Carry
+For the deferred `pre-wrap`/`break-spaces` work, line results must distinguish
+occupied/allocated width, fitting width and hanging extent where these differ.
+Source whitespace need not have glyph ink. Carry
 these facts to core fitting and paint; do not conceal overfull text by reporting
 only the receiver width, or reject valid hanging solely because its advance
-exceeds that width. Section 7 separates this from ordinary overflow policy.
+exceeds that width. The active `pre` policy already needs allocated geometry and
+actual content bounds separately, but not CSS hanging semantics (section 4).
 
 ### Explicit line-break contract — implemented through typography
 
@@ -338,6 +389,52 @@ retain their own provenance. Owning links on or beside omitted/preserved
 whitespace need explicit coverage and affinity: activate only on actual placement,
 not because a provisional trial passed their byte offset. Do not reorder channels.
 
+### Horizontal overflow: allocated box and retained content
+
+The initial document profile grants horizontal text-overflow permission to a
+block owner with effective `white-space:pre`, including its anonymous inline
+groups. Select this from resolved source style, not the HTML tag alone. An inline
+`pre` span does not grant permission to its whole enclosing normal block. Nested
+blocks own their own policy; the permission is not a blanket exception for their
+borders, atomics, markers or unrelated descendants. General CSS overflow mapping
+can extend this profile later.
+
+Keep three facts distinct: the CSS allocated rectangle, the actual retained
+content bounds, and the owning scope's permission. For a 400px content allocation
+and a 520px line, retain both widths and report 120px of overflow. The code box
+still occupies its prescribed width in surrounding layout. Include signed
+positions and either horizontal edge in bounds; RTL text does not necessarily
+overflow on the right. Intrinsic measurement still reports the real unwrapped
+content requirement, even though a definite or available-width block can accept
+overflow. Do not cap intrinsic widths or hide content beyond the allocation.
+
+Typography's existing `Trial.FitPrefixes` and `FitFragment` separate vertical
+progress from horizontal overflow. Reuse this behavior. Khipu retains the real
+line target, natural width and fit diagnostics; no artificial shrinking glue,
+unbounded target width or new paragraph fitting protocol is needed.
+
+The missing integration is in `css-box-layout`'s paragraph acceptance and
+fragment geometry checks, followed by `pagelayout/content`'s final composition
+checks. All must distinguish permitted text overflow from a structural failure.
+Carry copied, source-qualified permission and both geometry facts through
+selection, continuation and composition. Aggregate the overflow for diagnostics
+and paint without turning it back into a width rejection at an ancestor.
+Checking only the first callback or overwriting its extent with the target width
+would lose this distinction. Whole-scope `Complete` mode and deferred vertical
+bounds are not substitutes: finite height and ordinary continuation still apply.
+
+Finite/nonnegative extent validation, exact unit conversion, vertical fit and
+unpermitted horizontal bounds remain strict. Overflow permission is not a
+rounding tolerance or permission to place an oversized structural box. A line
+taller than the available height still makes no progress. Existing normal and
+standalone `nowrap` fitting policies remain unchanged.
+
+Painting uses the frozen glyph positions and original transforms, allowing the
+permitted content outside its allocated box. Preserve out-of-box source coverage
+and paint spans; do not crop proofs to the allocation. Clipping is a later
+rendering decision, independent of wrapping. No new pagination algorithm,
+page-break policy, loss penalty or dynamic-height admission is part of this work.
+
 ### Preparation reuse and lifetime
 
 Validate ranges, occurrences and supported policies for the whole document
@@ -345,11 +442,12 @@ before font/shaping work. Preserve all-or-nothing publication, reverse cleanup,
 original error causes, copied inputs and matching preparation/session identities.
 New errors need source ranges and the existing stage context, not parsed prose.
 
-Reuse base preparation for measurement and fitting. At a new width, resolve
-unconsumed tabs and suffix lines afresh while retaining consumed atomics and
+Reuse base preparation for measurement and fitting. At a new width, fit
+unconsumed suffix lines afresh while retaining consumed atomics and
 exact discretionary carry. A frozen fragment must contain its selected advances,
 line facts, coverage and paint joins; rendering after session close cannot query
-the transformer, shaper or tab resolver. Borrowed fonts retain their existing
+the transformer or shaper. Fixed tab expansion is never repeated on refitting.
+Borrowed fonts retain their existing
 lifetime requirement.
 
 ### Constrained pagination
@@ -376,6 +474,116 @@ The explicit line-break design in section 3 is settled; the later work must
 realize and verify it. Each package includes focused tests and affected API
 documentation. Sibling changes are part of the relevant package, not an assumption
 that they will appear independently.
+
+### Active PR sequence for `pre` (2026-12-09)
+
+All five PRs below are **planned**. This sequence replaces the earlier three-part
+outline by separating core overflow fitting from document integration and final
+admission. The existing WS identifiers below remain responsibility/reference
+labels. Dedicated CSS tab-property/positioning work remains deferred. Git,
+commits and PR publication are handled by the user.
+
+| PR | Main owners | Deliverable | Admission |
+| --- | --- | --- | --- |
+| PRE-1 | `css-box-layout/text`, direct mode-type consumers | Source processing, fixed tab expansion and exact mappings | Closed |
+| PRE-2 | `khipu`, `typography` | Retained spaces and no-wrap prepared material | Closed |
+| PRE-3 | `css-box-layout/layout` | Box-owned overflow permission and distinct allocation/content bounds | Closed |
+| PRE-4 | `pagelayout/content`, `preparation/typography`, composition/extension paths | Detached projection and permission through the full fitting path | Closed |
+| PRE-5 | `pagelayout` loader/preflight, paint/proofs and documentation | Admit `pre` and demonstrate retained visible overflow | Enable `pre` only |
+
+#### PRE-1 — Process source text and retain correspondence
+
+Maps to WS-00's active fixtures and BOX-WS-01. Finalize the minimal detached
+processing contract before coding: run modes, normalized ancestry/atomic fences,
+processed bytes, complete mappings and preservation/wrapping facts. Move the
+shared whitespace domain to `text` if required by the dependency direction and
+update direct consumers without aliases. Implement `normal` and `pre` processing
+on one path; apply caller-selected four-space expansion without changing shared
+CSS defaults. No font, tab-stop or renderer services enter this transform.
+
+Acceptance: independently specified outputs/maps for indentation, repeated and
+trailing spaces, all tab positions, LF/blank lines, multibyte neighbors, cross-node
+styles, atomics and omitted source. Pin decoded CR/form-feed/other-separator
+handling or explicit rejection; do not silently flatten Unicode separators.
+Check the HTML parser's initial `<pre>` newline handling so it is not repeated by
+the transformer. Existing `normal` outputs/maps and loader rejections stay intact.
+
+#### PRE-2 — Compile preserved spaces and no-wrap boundaries
+
+Depends on PRE-1's contract; maps to remaining KHIPU-WS-01 and typography
+projection/assembly integration. Add only the neutral preservation/no-wrap facts
+needed for `pre`. Resolve them once into fixed retained space material and
+prohibited optional boundaries, retaining source identity and mandatory LF.
+No-wrap suppresses opportunities at punctuation/CJK boundaries and manual
+discretionaries as well as spaces. No CSS import or surrogate space character
+enters khipu. Audit shared trimming, content classification, bidi L1, intrinsic
+measurement, coverage and frozen widths rather than adding separate breaker paths.
+
+Acceptance: both breakers preserve leading/trailing and space-only material,
+retain one long line between explicit breaks at narrow widths, and report exact
+overflow. Test LF/EOF fixtures, mixed styles/modes, atomic edges, RTL, source metric
+struts, repeated cluster anchors, checkpoint continuation and equal-width refit.
+The shaper sees real spaces and no LF; no-wrap regions do not invoke discretionary
+replacement shaping. Retained glyphs/colors and normal regressions remain intact.
+
+#### PRE-3 — Permit scoped text overflow in CSS core fitting
+
+Depends on the geometry contract in section 4; synthetic paragraph callbacks
+allow testing independently of PRE-2. Finalize the smallest owner-qualified input
+policy and retained bounds representation in CSS core. Extend paragraph acceptance,
+fragment geometry, copied results and selected-paragraph replay consistently.
+Keep default strict behavior, true intrinsic contributions, finite-height
+selection and exact ownership; no inference from a `<pre>` tag or font data.
+
+Acceptance: a 400px allocation with 520px of permitted text is selectable when
+its height fits, and retains both bounds. The identical strict case remains
+unselectable. Include excess below one DU, nested owners, padding/borders,
+signed offsets, overflow at either edge, too-tall lines, unrelated wide siblings,
+oversized atomics/markers, rejected attempts and changed-width continuation.
+Prove that permission cannot leak to another owner and that ancestor aggregation
+does not re-reject the permitted text. No rounding tolerance changes.
+
+#### PRE-4 — Wire preparation and final composition with gates closed
+
+Depends on PRE-1–3; maps to WS-01. Project resolved modes and the block-owned
+`pre` permission into detached inputs. Carry expansion maps, neutral layout
+facts, separate paint, source events and both geometry bounds through copy,
+preflight, extraction, extension fill and result inspection. Reuse typography's
+height-fitting choices. Update final composition checks as well as the CSS
+callback path; their policies must agree after translations and nesting.
+
+Acceptance: internal fixtures exercise the complete retained path without a
+public loader bypass. Verify source conservation through expanded tabs and LF,
+source-event affinity, strict sibling/atomic bounds, nested composition, no-room
+and retry cases, and render-after-close lifetime. Add the effective-mode/overflow
+guard for constrained dynamic-height enumeration before admission; fail before
+exploratory services. Authored and effective public profile gates remain closed.
+
+#### PRE-5 — Admit `pre` and publish visual evidence
+
+Depends on PRE-1–4; maps to WS-03 and active WS-05 checks. Open content and
+typography admission together for the HTML `pre` hint and explicit `white-space:pre`.
+Support inherited syntax-highlighting spans and pin the admitted mixed-mode
+matrix; unsupported combinations receive located diagnostics. A normal override
+must remove the `pre` profile and its automatic overflow permission. Resolve
+authored conflicting overflow declarations explicitly; do not claim clipping or
+scrolling support. `nowrap`/`pre-line` remain separate optional delivery gates.
+
+Acceptance: a small highlighted code listing with indentation, tabs, blank lines,
+trailing spaces and an overlong line runs at wide and narrow allocations. The
+uniform `pre` case retains the same explicit line partition and glyph advances;
+only allocation/overflow diagnostics change. Existing finite-height selection
+and continuation still work. SVG and the existing PDF proof route draw beyond
+the code box using retained output after services close; source/paint and actual
+bounds remain inspectable. Keep finite page-media limits explicit in proofs.
+Add new reviewed controls backed by numeric assertions; retain current normal
+and replay controls. Update READMEs/godoc, profile tables and this plan's status.
+
+For every PR, run focused owner regressions, full normal/race suites and build/vet
+in changed owning modules, plus affected dependent integration suites using local
+replacements. PRE-5 verifies the complete CSS core → typography → pagelayout
+path and tytui's existing normal/replay suites. No network font discovery, new
+pagination features or implementation of deferred whitespace modes is required.
 
 ### WS-00 — Contract fixtures and decisions
 
@@ -427,18 +635,10 @@ This package does not broaden the loader profile.
 
 ### DOM-WS-01 — Checked source properties
 
-Prerequisite: WS-00's property decisions.
-
-In `w3c-dom`, add checked `tab-size` grammar and a detached tagged value to the
-shared text-style resolver, including defaults, inheritance, `initial` and
-`unset`. Reuse checked dimension parsing and source font contexts. Inherited
-lengths copy the parent's computed value; numbers remain numbers. Check finite
-ranges and conversions. Keep unsupported CSS units explicit in the consumer
-profile rather than hiding them in an unchecked conversion.
-
-Acceptance: numbers, zero, fractions, supported lengths, inherited relative
-lengths, invalid values and HTML `pre` overrides have direct resolver tests.
-No font discovery occurs. Pagelayout's property gate remains closed.
+**Status: deferred until further notice (2026-12-09).** Checked `tab-size`
+grammar, computed values and inheritance are not needed for fixed expansion.
+Revisit this package only if CSS tab sizing is explicitly resumed. Existing
+whitespace properties and HTML `pre` hints remain in use.
 
 ### BOX-WS-01 — Pure processing and structural input
 
@@ -450,11 +650,15 @@ In `css-box-layout/text`, implement the source-aware processing model in section
 Retain normalized ancestry, atomic fences and complete transformation maps.
 Verify the builder's existing
 mode-dependent suppression and owner defaults against preserved-only groups.
-Add only the shared layout values actually needed by core clients; a speculative
-`layout.TabSize` duplicate of the DOM/neutral values is not required.
+Implement the caller-selected four-space expansion with source correspondence;
+do not add `layout.TabSize`, tab intervals or typography tab metadata.
 
 Acceptance: mixed nodes/modes, spaces around breaks and atomics, valid UTF-8,
 CR/LF cases and omitted contributors have independent scalar expectations.
+Tab fixtures cover leading, interior, trailing, consecutive and tab-only input;
+each tab expands to four spaces independent of position, with exact mappings
+across mixed modes, styles and multibyte neighbors. Normal-mode results and maps
+remain covered after collapse; expansion must not be applied twice.
 Distinguish HTML input preprocessing from decoded text processing so a newline
 is not normalized or stripped twice. Existing normal behavior remains covered.
 
@@ -594,7 +798,7 @@ WS-00 fixture data and current replay controls are unchanged. No new whitespace 
 
 ### WS-01 — Content projection and neutral preparation
 
-Prerequisites: BOX-WS-01, KHIPU-WS-01 and TYPE-WS-01; DOM-WS-01 for tab metadata.
+Prerequisites: BOX-WS-01, KHIPU-WS-01 and TYPE-WS-01. No tab-property dependency.
 
 Replace hard-coded normal projection and extraction with explicit computed-mode
 mapping and the shared transformer. Extend `GroupInput`, preflight, owned copies,
@@ -610,10 +814,14 @@ before any public admission.
 Acceptance: loading/extraction/preparation identity, source conservation,
 cross-node style attribution, event affinity and cleanup tests pass. No DOM,
 mutable tree or execution state leaks into detached policy values.
+PRE-4 also carries section 4's overflow permission and separate bounds through
+final composition before PRE-5 opens the profile.
 
-### WS-02 — Enable `nowrap` and `pre-line`
+### WS-02 — Enable `nowrap`; optional `pre-line`
 
 Prerequisites: WS-01 and the overflow/mixed-mode decisions in section 7.
+`pre-line` admission is optional and must not delay WS-03; its hard-break
+foundation is already covered by KHIPU-WS-01 and TYPE-WS-01.
 
 Open authored and effective content checks and typography preflight together for
 these modes. Exercise direct measurement/layout, finite fitting, extension fill,
@@ -627,37 +835,35 @@ still fail explicitly. Update the profile tables and client examples only now.
 
 ### KHIPU-WS-02 / TYPE-WS-02 — Position-dependent tabs
 
-Prerequisites: DOM-WS-01, KHIPU-WS-01 and TYPE-WS-01.
-
-Implement neutral tab occurrences and the shared candidate-line advance evaluator.
-Typography supplies checked font-dependent intervals through existing explicit
-services, adding a narrow metric interface only if necessary. Carry the block
-context needed for numeric tab sizing even when adjacent inline fonts differ.
-Share evaluated advances among breaking, intrinsic sizing and freezing; retain
-the measure/bind/break lifecycle and exact continuation identity.
-
-Acceptance: start/near/exact stops, consecutive tabs, zero/fractional intervals,
-mixed fonts, RTL, nested auto-width atomics and resumed suffixes at another width
-pass. Check per-candidate tab origins, finite arithmetic and source coverage.
-The tab/line-start dependency must not be approximated by a constant glyph width.
+**Status: deferred until further notice (2026-12-09).** The four-space source
+expansion in BOX-WS-01 replaces these packages for the active profile. Typography
+and khipu receive spaces, with no tab-specific representation or positioning.
+Revisit position-dependent tabs only alongside an explicit return to CSS tab sizing.
 
 ### WS-03 — Enable `pre`
 
-Prerequisites: WS-02 and both tab packages.
+Prerequisites: WS-01 and KHIPU-WS-01's preservation/no-wrap operations, including
+BOX-WS-01's fixed expansion and mappings. Public admission of `nowrap` or
+`pre-line` in WS-02 is not required; neither deferred tab package is required.
+PRE-3/PRE-4's scoped overflow handling must be complete before admission.
 
-Admit the HTML `pre` hint and explicit `white-space:pre`; admit the agreed
-`tab-size` profile through the shared checked resolver. Exercise indentation,
+Admit the HTML `pre` hint and explicit `white-space:pre` using the agreed
+four-space input policy. Exercise indentation,
 preserved trailing space, blank lines and unwrapped long lines in the complete
 pagelayout pipeline, including exact frame-to-frame resumption.
 
 Acceptance: a small code-listing example loads, measures and paginates at two
-frame widths with explicit fonts. Narrow frames follow the stated overflow
-outcome rather than wrapping, clipping or deleting source. Author overrides of
-the HTML hint still follow the ordinary cascade.
+frame widths with explicit fonts. Narrow frames accept permitted horizontal text
+overflow while retaining strict vertical fit, source text and unwrapped line
+geometry. Painting initially exposes the overflow. Author overrides of the HTML
+hint still follow the ordinary cascade; other owners keep their existing bounds.
 
 ### KHIPU-WS-03 / TYPE-WS-03 / BOX-WS-02 — Hanging and wrapping spaces
 
-Prerequisites: preservation, blank-line assembly and tab packages.
+**Status: deferred until further notice (2026-12-09).** Not required for `pre`.
+
+Prerequisites: preservation and blank-line assembly. Fixed tab expansion remains
+the input policy unless separately revised; CSS tab support is not implied.
 
 Complete `pre-wrap` and `break-spaces` boundary, line-edge and width rules. Extend
 neutral frozen metrics and typography assembly where fitting width differs from
@@ -672,6 +878,8 @@ be hidden from composition, constrained-family guards or exported frozen output.
 
 ### WS-04 — Enable `pre-wrap` and `break-spaces`
 
+**Status: deferred until further notice (2026-12-09).** Keep both mode gates closed.
+
 Prerequisites: the three preceding sibling packages and WS-03.
 
 Open the remaining mode gates together with their complete cross-layer tests.
@@ -685,7 +893,9 @@ CSS Text properties or broaden the constrained enumeration family.
 
 ### WS-05 — Isolation, pagination and documentation proofs
 
-Prerequisite: WS-04. Run relevant subsets at every earlier release gate too.
+Prerequisite for the active scope: WS-03. Run relevant subsets at every earlier
+release gate too. Deferred modes get their additional proofs only when resumed;
+they do not block verification or documentation of `pre`.
 
 Add pinned-font and lifetime proofs across preparation reuse, alternate receivers,
 rejected page attempts, search branches and session closure. Extend source
@@ -705,20 +915,23 @@ work observations explicitly; do not add timing thresholds or auto-refresh them.
 Use small independent expected results for transformation and boundary policy,
 then pinned font metrics for actual layout. Browser/WPT comparisons supplement
 the numeric proofs and help resolve standard edge cases; screenshots alone are
-not the oracle. Record the selected tests, browser/specification versions and
-font inputs. Do not require a network connection during ordinary tests.
+not the oracle. For tab fixtures, compare against input with each tab explicitly
+replaced by four spaces, not against browser tab-stop behavior. Record the
+selected tests, browser/specification versions and font inputs. Do not require
+a network connection during ordinary tests.
 
 | Area | Required cases and assertions |
 | --- | --- |
-| Source/cascade | Each mode inherited/overridden; `pre` hint; losing/nonmatching declarations; suppressed sources; additional sheets; checked tab values. |
+| Source/cascade | Each mode inherited/overridden; `pre` hint; losing/nonmatching declarations; suppressed sources; additional sheets; fixed expansion retains source styles and does not consult `tab-size`. |
 | Transformation | Empty, space-only, tab-only, leading/repeated/terminal breaks; CRLF/CR/LF after HTML decoding; node boundaries; omitted ranges; NBSP and other Unicode separators. |
 | Structure | Nested normal/preserved/no-wrap runs; common-ancestor boundaries; atomics and their separate interiors; anonymous owner defaults; route fences. |
 | Typography | Section 3's exact line table; glyphless controls and no missing-glyph fallback; no cluster across a hard break; Latin/RTL mixtures and correct bidi-paragraph/isolate boundaries; manual hyphens; space preservation independent of elasticity. |
-| Geometry | Wide/narrow/zero measures at APIs that admit them; min/max intrinsic widths; tab stops; auto-width atomics; hanging versus overflow; struts and margin collapse. |
+| Geometry | Wide/narrow/zero measures at APIs that admit them; min/max intrinsic widths; expanded tabs equal four authored spaces at every position; auto-width atomics; deferred hanging versus overflow; struts and margin collapse. |
 | Continuations | Terminator belongs to the preceding line; exact source ranges for `"A\n\nB"`; reject without consumption; split consecutive blank lines and change receiver width; zero-height control progress; no EOF-only extra line; retained manual carry and consumed versus unconsumed atomics. |
 | Ownership/search | Anchors adjacent to preserved/omitted text; source line break versus page break; main/secondary fixed-frame chains; factual activation; no event-only pages; deterministic ties and no-fit. |
 | Resources | Whole-document preflight; copied slices; failure cleanup; fresh/reused results; session close; frozen painting without shaping or live policy callbacks. |
 | Constraints | New mode rejection before exploration; unchanged normal-family exhaustive reference, ceiling coverage and pinned work counts. |
+| Horizontal overflow | Distinct allocated/content bounds; box-owned permission at callback and final composition; exact small/large overflow at either edge; permitted text versus strict sibling/atomic/marker geometry; no vertical-fit bypass; retained painting outside the box. |
 
 Fixture manifests should state processed bytes, mappings, control occurrences,
 admissible boundaries, line existence, numeric widths/heights, selected source
@@ -732,26 +945,30 @@ The source-backed explicit-break representation, line/EOF semantics, consumption
 continuation and bidi responsibilities in section 3 are **agreed**. Khipu's LF
 material/breaking/freezing and typography integration are implemented; CSS
 whitespace processing and admission are pending.
-The questions below remain **open**; their recommendations are not adopted
+The delivery scope in section 2 is settled: `pre` is the priority, `pre-line` is
+optional, and `pre-wrap`/`break-spaces` are deferred. Fixed four-space expansion
+is also settled; CSS tab sizing is deferred. Unwrapped `pre` with visible,
+box-authorized horizontal text overflow is agreed as specified in section 4.
+Its implementation is scheduled in PRE-2–5. The other questions below
+remain **open**; their recommendations are not adopted
 behavior. Resolve the remaining contract questions in WS-00 and detailed API or
-algorithm questions before their dependent package. CSS-defined semantics
-themselves are not discretionary.
+algorithm questions before their dependent package. Follow CSS-defined semantics
+except for the explicit tab policy departure in section 2.
 
 | Decision | Recommendation | Needed before |
 | --- | --- | --- |
-| Delivery scope | Keep all six modes as the target and use the three release gates above. Each admitted mode must work through finite fitting, not just extraction/preview. | WS-00 |
-| Remaining neutral input shape and ownership | Shared CSS-aware processing in core `text`; move the existing whitespace enum there to avoid a `layout`/`text` import cycle. Design detached preservation/wrapping/tab data in `GroupInput` and CSS-free operations in khipu. The agreed break contract uses retained text and derived khipu items, without a duplicate `Breaks` slice. Final API names and remaining boundary constraints are still to be designed. | BOX-WS-01 / KHIPU-WS-01 |
-| Tab and generated-control representation | Source-backed breaks are settled in section 3. Design tab occurrences/interval metadata separately; retain source coordinates when excluding controls from shaping. Generated breaks remain deferred with `<br>`. No synthetic marker characters or generic control framework is required by the agreed break contract. | KHIPU-WS-02 / TYPE-WS-02 |
+| Delivery evidence | For each mode admitted under section 2's reduced scope, verify finite fitting as well as extraction/preview. Deferred modes remain rejected; their fixtures and algorithms do not block `pre`. | Each active delivery gate |
+| Remaining neutral input shape and ownership | Shared CSS-aware processing in core `text`; move the existing whitespace enum there to avoid a `layout`/`text` import cycle. Design detached preservation/wrapping data in `GroupInput` and CSS-free operations in khipu. Tabs expand during processing, with no neutral tab API. The agreed break contract uses retained text and derived khipu items, without a duplicate `Breaks` slice. Final API names and remaining boundary constraints are still to be designed. | BOX-WS-01 / KHIPU-WS-01 |
 | Mixed modes | Support mixtures of the modes admitted at each gate, preserving ancestry. If a necessary combination is not yet representable, reject it in whole-document preflight with a source range; never choose one paragraph-wide mode silently. Pin the exact admitted combinations. | WS-02 and every later gate |
-| `tab-size` profile and metric service | Accept finite nonnegative numbers and checked absolute/em/rem lengths; reject percentages, expressions and unsupported font-metric units. Use existing font services for the source block's space advance; specify a narrow additional operation only if required. Test zero intervals and missing metrics explicitly. | DOM-WS-01 / TYPE-WS-02 |
-| Ordinary horizontal overflow | Preserve current separation: whole/complete layout can expose finite overfull output; bounded page fitting rejects material that exceeds its physical bounds. Do not add clipping, forced wrapping or a new loss penalty for `pre`/`nowrap`. A too-wide unbreakable line can therefore produce no fitting page. Permitted CSS hanging needs separate explicit metrics. | WS-02 / BOX-WS-02 |
+| Overflow representation | Section 4 settles behavior. Finalize the minimal core-owned policy and allocation/content-bounds representation, including owner qualification through nested composition. Keep existing strict defaults and true intrinsic widths; CSS hanging remains deferred. | PRE-3 |
 | Remaining separator profile | Bidi analysis and CSS-derived isolate continuation are implemented. Specify the detailed NEL, U+2028/U+2029 and CR/form-feed source-processing profile separately from LF. Keep current normal expectations unless explicitly corrected; do not flatten different separators to LF. | WS-00 / BOX-WS-01 |
 | Source event affinity at controls | Control consumption is settled: the terminating line owns its break, committed on selection. Extend following/preceding event affinity with named leading/consecutive/terminal fixtures using that ownership and frozen control provenance. Event activation is separate from glyph coverage; source newline never closes a pagespan. | WS-01 |
 | Dynamic content-height admission | Defer it. Guard explicitly now; later use a separate work package with independent ceiling/exhaustive proofs, especially for blank lines, tabs and hanging. | WS-01 |
 | `<br>` and other text features | Keep `<br>`, decoration, additional line-height/wrapping policies and browser UA defaults outside this work. Reuse the new control machinery if they are separately adopted. | WS-00 |
-| Work limits | Charge added control/tab/candidate work through existing preparation and fitting/search budgets where applicable. Any new caps are working hypotheses to measure with fixtures, not a reason to truncate lines or return an unproven best result. | KHIPU-WS-02 / WS-05 |
+| Work limits | Charge expanded text/control/candidate work through existing preparation and fitting/search budgets where applicable. Any new caps are working hypotheses to measure with fixtures, not a reason to truncate lines or return an unproven best result. | BOX-WS-01 / WS-05 |
 
-The explicit-break foundation is complete. Next settle BOX-WS-01's detached
-processing contract and remaining WS-00 decisions before projecting additional
-CSS modes through WS-01. Broader mode/property fixtures are still pending. This document does not enable
-any new mode or authorize the deferred constrained-pagination extension.
+The explicit-break foundation is complete. Start PRE-1 with the detached
+processing contract and focused independent fixtures; follow the five-PR sequence
+before opening the `pre` gate. Broader deferred-mode/property fixtures are not
+prerequisites. This document does not itself enable any new runtime mode or
+authorize the deferred constrained-pagination extension.

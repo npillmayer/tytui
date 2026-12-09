@@ -5,9 +5,6 @@ BOX-LIST-00 through BOX-LIST-05. PRs 1–3 are implemented: `pagelayout/content`
 admits markerless items and inside/outside disc/circle/square markers, exercised
 by the tytui PDF demo. The [PR 3 contract](#third-pr-inside-geometric-markers)
 and implementation record below describe the generated leading-box path.
-The [hardening review](#hardening-review-and-remaining-integration-gaps) records
-the original defects and the fractional box-width issues addressed by the
-[follow-up hardening](#follow-up-hardening-implementation).
 The [core algorithm contract](../../css-box-layout/doc/CSS-Algo-Overview.md#unordered-list-contract)
 and [typed API](../../css-box-layout/doc/Pass-Signatures.md#list-contract-signatures)
 remain authoritative for CSS geometry and consumption.
@@ -49,7 +46,7 @@ use geometric drawings for the three supported symbols:
 | `square` | Filled square |
 | `none` | No marker occurrence or drawing |
 
-This policy is implemented for inside and outside markers. It requires no bullet coverage
+This policy is implemented for outside markers. It requires no bullet coverage
 or fallback font: the source item's font size determines dimensions and baseline
 placement, while its resolved color stays separate from typesetter styles.
 Shaping the corresponding characters would also be valid and could match a
@@ -124,11 +121,6 @@ and [CSS profile](../../pagelayout/content/profile.go) for list containers and
 items, retaining the static, non-replaced block-flow item restriction. Visible
 markers initially use the CSS core's LTR outer-flow profile; RTL marker placement
 is unsupported, independently of bidi text support within paragraphs.
-The content adapter rejects visible markers on items whose resolved source
-direction is RTL, including inherited CSS/HTML direction and `dir=auto`. The
-located `profile.list-marker` diagnostic reports the item, effective direction
-and `layout.ErrUnsupportedList`. Markerless RTL items and mixed-direction text
-within an LTR item remain supported.
 
 Conventional indentation and vertical spacing should come from the HTML/UA or
 application stylesheet and pass through ordinary margins and padding. Core
@@ -684,15 +676,6 @@ advance again in CSS aggregation. Use the same checked primitive conversions
 for layout and measurement, including sums and fractional values. Returned CSS
 extents must contain `X+(W+G)` and `Y+H` in core's public coordinate domain; do not
 clamp an overfull extent to the requested width or conceal conversion errors.
-Intrinsic and published layout widths round outward to representable CSS values;
-finite fitting quantizes receiving widths inward. Before publishing intrinsic
-bounds, the pending marker's retained CSS advance supplies a minimum rounded
-outward to DU. Take the maximum with khipu's bounds, without adding the advance
-again. This preserves the marker-only bound through auto-width atomic conversion.
-The follow-up hardening extends conservative bounds through CSS box edges and
-general atomic bounds. Consumed
-markers impose no such suffix minimum. Coordinates and physical primitives keep
-their existing conversion, and actual sub-DU overflow remains a rejection.
 
 ### Continuation and scope rules
 
@@ -791,8 +774,7 @@ establish inside-marker support; use the PR 3 evidence below.
   `contracts.GeneratedID` and fixed advance. `KTGenerated`, `LeadingBoxMaterial`
   and `FrozenKhipu.Generated` retain zero-byte identity through intrinsic
   measurement, both breakers and checkpoints. Leading material attaches at
-  paragraph inline-start. Generated-only empty input stays on one line even when
-  its advance overflows; its final boundary goes through the paragraph trailer.
+  paragraph inline-start; trailer placement is unchanged.
 - **Typography:** `paragraph.Input.Leading` supplies width, height, baseline and
   gap. Owner struts and run metrics still contribute. Empty generated paragraphs
   retain their line. VLists/Fragments/VItems retain copied generated placements;
@@ -859,316 +841,3 @@ inside/outside markers. Mixed-direction paragraph text is covered independently.
 Ordered/custom/image markers, `::marker`, arbitrary generated sequences and RTL
 outer layout remain deferred. The old document workbench and paragraph replay
 were outside this verification gate and are unchanged.
-
-## Hardening PR: direction admission and fractional width bounds
-
-Status: implemented and verified on 2026-12-07.
-
-The PR 1–3 review found two correctness defects and stale upstream profile
-documentation. Both fixes belong to pagelayout; no new marker, font or CSS-core
-algorithm is introduced.
-
-- **Direction admission:** `content.listStyle` checks the item's already-resolved
-  text-style direction. Visible inside/outside markers on RTL items fail before
-  preparation. The check does not reject markerless items, suppressed items,
-  ordinary blocks or RTL runs/isolates within LTR items. Regressions cover HTML
-  `dir`, CSS precedence, inheritance, `dir=auto`, routed items and all three shapes.
-- **Fractional intrinsics:** an empty inside item at `20.3px` previously reported
-  a max-content width of `17.255004883px` but required `17.255006790px` in retained
-  CSS metrics, so fitting at its own intrinsic width failed. The bridge now
-  includes the pending CSS advance as an outward DU minimum and publishes width
-  bounds outward to float32 CSS. The same rule survives nested auto-width atoms.
-- **Physical overflow:** nearest conversion could also hide less than one DU of
-  actual horizontal overflow. Whole-layout and fitting width summaries now use
-  the same outward conversion; no epsilon acceptance or overflow clamp is used.
-- **Documentation:** pagelayout's content-loading specification now describes
-  implemented inside markers and the effective-direction restriction, rather
-  than claiming inside markers are rejected.
-
-Focused regressions are in
-[direction admission](../../pagelayout/content/list_direction_test.go),
-[fractional bounds and continuation](../../pagelayout/preparation/typography/marker_fractional_test.go)
-and [Tytui PDF admission](../demo/lists_test.go). They check min/max receivers,
-two levels of auto-width atomic nesting, marker-only prefixes and unchanged
-suffix bounds, real-font retained output after closure, structured errors and
-the supported bidi/markerless controls. Existing integer sizing controls and
-retained drawing paths remain intact.
-
-Verified against the installed sibling checkouts, without overlays or temporary
-module files:
-
-| Module / scope | Normal tests | Race tests | Build / vet |
-| --- | --- | --- | --- |
-| `pagelayout ./...` | Pass | Pass | Pass |
-| `typography ./...` | Pass | Pass | Pass |
-| `khipu ./...` | Pass | Pass | Pass |
-| `docrender ./...` | Pass | Pass | Pass |
-| `tytui ./demo/...` | Pass | Pass | Pass |
-| `css-box-layout ./layout -run '(List\|Marker)'` | Pass | Pass | — |
-
-Full suites used `-count=1 -timeout=10m`; focused CSS-core checks used a 90-second
-timeout. Race runs added `-race`. Pagelayout's preview tests ran with permission
-to bind loopback ports. Changed Go files are gofmt-clean. No existing replay or
-drawing control was regenerated. The older document workbench and paragraph
-replay remain outside this list-integration verification scope.
-
-## Hardening review and remaining integration gaps
-
-Reviewed against the installed sibling checkouts on 2026-12-07. The targeted
-hardening fixes satisfy their contracts. The review found two broader
-width-boundary defects, now resolved by the follow-up below. The reproductions
-in findings 1–2 record the behavior before that follow-up.
-
-### Resolved findings
-
-| Finding | Review result |
-| --- | --- |
-| Visible markers admitted on RTL source items | Resolved in `pagelayout/content`. Admission uses the resolved item direction, including CSS precedence, HTML inheritance and `dir=auto`; it preserves markerless RTL and bidi text within LTR items. |
-| Fractional marker-only intrinsic width smaller than retained advance | Resolved for the tested edge-free paragraphs and nested auto-width atoms. The pending CSS advance supplies an outward DU minimum; consumed markers contribute no suffix minimum. |
-| Sub-DU physical overflow accepted by a rounded summary | Resolved at the paragraph output boundary. Width bounds round outward, receiver constraints inward, while coordinates keep their existing conversion. Keep this strict rejection in subsequent fixes. |
-| Content-loading documentation rejects implemented inside markers | Resolved in pagelayout's content-loading specification. |
-| Source, paint and retained ownership | No regression found. Generated material remains zero-byte and separate from atomics; consumed markers do not repeat; retained glyph/marker output survives preparation closure. |
-
-At that review, the first hardening tests covered empty/text items, two levels
-of atomic nesting, real fonts and continuation, but their nested boxes had no
-fractional edges. The follow-up below adds that missing coverage.
-
-### 1. Auto-width box reconstruction can create false overflow
-
-**Status: resolved. Owner: `css-box-layout/layout`.** A normal auto-width child
-with fractional padding could exceed its receiver solely through float32
-subtraction/addition. This also occurred without a list or typography backend.
-
-Reproduction through the content/typography bridge, using the existing synthetic
-test backend and a `100 × 1000px` finite receiver:
-
-```html
-<body style="hyphens:none;margin:0;font-size:20px">
-  <div style="display:list-item;list-style:disc inside;padding:0.1px"></div>
-</body>
-```
-
-Before the fix, finite fitting returned no choice. A diagnostic complete request retained a child
-frame width of `100.000007629px`; the marker itself occupies only `17px` including
-its gap. Integer `padding:1px` fitted. Replacing the list item with an ordinary
-padded block containing `a` reproduced the failure at the same receiver.
-
-A CSS-core-only probe also reproduced it with left/right padding
-`float32(4915)/49152` (the resolved `0.1px` value) and a paragraph service reporting
-just `1px` of occupied width. Thus the failure was independent of shaping,
-generated material and pagelayout's outward paragraph summaries.
-
-[Auto-width resolution](../../css-box-layout/layout/used_values.go) subtracted
-grouped edges; [block geometry](../../css-box-layout/layout/layout.go) reconstructed
-the frame with sequential additions. The resulting frame failed the strict
-[physical bounds check](../../css-box-layout/layout/fit_geometry.go). The follow-up
-makes used widths and reconstructed geometry agree in CSS core, preserving strict
-finite fitting without an epsilon or clamping actual paragraph overflow.
-
-### 2. Atomic intrinsic adaptation can discard an outward bound
-
-**Status: resolved. Owner:
-`pagelayout/preparation/typography`, coordinated with CSS-core intrinsic tests.**
-The bridge's `atomicIntrinsics` previously converted both incoming border-box bounds
-and physical margins with nearest `cssToDU`. A conservative child bound could
-therefore shrink before being returned as the enclosing paragraph's intrinsic
-width. Outward conversion on the final result could not recover the lost bound.
-
-Marker-free control with the synthetic backend:
-
-```html
-<body style="hyphens:none;margin:0;font-size:20.1px">
-  <span style="display:inline-block"><div style="padding:0.1px">a</div></span>
-</body>
-```
-
-Before the fix, the padded child measured `10.250000953674px`, but the enclosing root measured
-`10.25px`. A diagnostic complete fit occupied `10.250000953674px`; a finite fit
-at the root's own max-content width returned no choice. The next representable
-float32 receiver fitted. This was an intrinsic-bound conversion issue, not missing
-marker advance.
-
-An empty inside-marker variant at `20.3px` with the same wrapper and padding
-also failed: root max-content was `17.455017089844px`, while retained geometry
-required `17.455018997192px`. This case additionally exercised the CSS edge
-arithmetic from finding 1. The follow-up fixes [intrinsic aggregation](../../css-box-layout/layout/intrinsic.go)
-and the [atomic bridge](../../pagelayout/preparation/typography/measure.go) together,
-keeping conservative bounds distinct from physical primitive conversion. The
-marker advance is not added again.
-
-### Remaining coverage and deferred scope
-
-| Area | Remaining work |
-| --- | --- |
-| Fractional box edges | Resolved in the follow-up: permanent owner-level regressions cover padding, borders, supported signed margins, nested auto-width atoms, markerless controls and strict physical-overflow rejection. |
-| Source-event affinity | Temporary review probes passed: a marker-only prefix emits no text coverage or premature text-associated event; following text emits the event once; an otherwise empty item retains its structural event. A focused permanent pagelayout regression remains missing; this is coverage work, not a confirmed defect. No general generated-event API is needed. |
-| Discretionary continuation | Existing leading-material tests exercise both breakers, but the combined leading-marker/atomic/manual-discretionary carry case uses FirstFit. Add a supported Knuth–Plass prefix followed by FirstFit continuation in the reusable paragraph engine's tests. Pagelayout's adapter still deliberately requires FirstFit. This is coverage work; no failure was observed. |
-| Older document workbench | It still rejects lists. Reuse pagelayout if a TUI list experiment becomes useful; do not duplicate list algorithms in `tytui/documentlayout`. This does not block the current PDF experiment. |
-| Deliberately deferred features | RTL marker placement, ordered/custom/image markers, `::marker` and arbitrary generated sequences remain outside the bounded profile. This review proposes no pagination or page-break work. |
-
-### Follow-up PR scope (implemented)
-
-**Preserve fractional box-width bounds through CSS layout and atomic adaptation.**
-
-1. In CSS core, pin the auto-width/padding reproduction without any typography
-   dependency, then make width resolution and frame reconstruction consistent.
-   Cover borders, nesting and intrinsic measurement alongside the layout result.
-2. In pagelayout's typography bridge, preserve incoming atomic intrinsic bounds
-   through DU conversion. Test the marker-free `20.1px` case and the `20.3px`
-   inside-marker case at their own min/max-content widths, including continuation
-   after marker consumption. Keep signed physical margins and nearest primitive
-   conversion separate from conservative bound handling.
-3. Retain the current sub-DU-overflow regression, integer sizing controls and
-   closed-session rendering tests. Add a tytui PDF integration case with
-   fractional list-item edges. Run full normal/race suites and build/vet in the
-   changed owners, plus the list integration gates recorded above.
-
-Success means intrinsic widths are usable receivers for these admitted cases,
-ordinary auto-width boxes fit their containing width, and actual overfull
-material still fails finite fitting. Keep the current ownership and APIs; no
-new marker service, replay format or TUI feature is required.
-
-### Verification for this review
-
-Fresh focused normal and race runs passed for the existing list/marker tests in
-pagelayout (`content`, `preparation/typography`, `paint/typography`), CSS core
-(`layout`) and `tytui/demo/...`. Leading/generated-material and retained drawing
-checks were also rerun as recorded below. These are focused review checks, not a
-repeat of the previous full-suite gate.
-
-| Module / selected scope | `-run` filter | Normal / race |
-| --- | --- | --- |
-| `pagelayout`: `./content ./preparation/typography ./paint/typography` | `List\|Marker\|Inside\|IntrinsicWidthsRoundOutward\|FitEmptyAnchor` | Pass / pass |
-| `css-box-layout`: `./layout` | `List\|Marker` | Pass / pass |
-| `tytui`: `./demo/...` | `List\|Marker` | Pass / pass |
-| `khipu`: `./...` | `Leading` | Pass / pass |
-| `typography`: `./glyphing/paragraph ./layout` | `Leading\|Generated\|FirstLine` | Pass / pass; no matching tests in `layout` |
-| `docrender`: `./adapter/pagelayout` | `Marker` | Pass / pass |
-
-Each used `-count=1 -timeout=90s`, adding `-race` for the race run. Local links,
-code-fence balance and whitespace in this documentation were checked.
-
-Temporary Go-overlay probes reproduced findings 1–2 against unchanged production
-code and passed the marker-only event checks. The failing probes are review
-evidence; the subsequent implementation adds permanent regressions. The review
-itself changed documentation only and did not regenerate controls or proofs.
-
-## Follow-up hardening implementation
-
-Implemented and verified on 2026-12-07 in `css-box-layout` and `pagelayout`.
-
-CSS core now accumulates horizontal edge arithmetic in float64 before publishing
-float32 CSS values. Available auto widths, including shrink-to-fit availability,
-round inward. Border-box width uses one nearest conversion of the complete
-content/padding/border sum. Intrinsic contributions, including signed child
-margins, round outward. This removes contradictory subtraction/addition results
-without an epsilon or a clamp on actual paragraph overflow.
-
-One previous auto-margin test expected nearest rounding of `100 - 2 × 0.1px`.
-Its content-width expectation now uses the largest representable value no greater
-than the available space. It checks that inequality and its next representable
-neighbor explicitly; auto margins remain zero. Integer controls are unchanged.
-This may leave a subpixel representational remainder, rather than enlarging the
-receiver or inventing a residual margin.
-
-Pagelayout's typography bridge converts incoming atomic intrinsic border bounds
-outward to DU. Signed margins keep checked nearest primitive conversion and are
-added once. Realized atomic sizes, coordinates and marker primitives retain their
-existing physical conversions. Pending markers still supply only their existing
-minimum; accepted markers contribute nothing to suffix measurement. No public
-API, shaping, paint or replay policy changes are involved.
-
-Permanent evidence:
-
-- [CSS width regressions](../../css-box-layout/layout/fractional_width_test.go)
-  cover the font-independent `100px` reproduction, padding/borders, adjacent
-  float32 receivers, nested blocks, intrinsic receivers, contained negative
-  margins, escaping negative margins, conversion overflow and actual overfull
-  output. Input trees and used values remain unchanged.
-- [Bridge regressions](../../pagelayout/preparation/typography/width_bounds_test.go)
-  cover the `20.1px` marker-free and `20.3px` marker cases, min/max receivers,
-  fractional edges, two levels of auto-width atomic nesting, small positive
-  bounds, signed primitive margins, and an atomic suffix after a marker-only
-  prefix. Preparation is reused and frozen output survives closure.
-- [PDF integration](../demo/list_fractional_test.go) exercises three inside
-  shapes, an empty item, text and an auto-width atomic interior with fractional
-  padding in a `100px` frame. It checks selected material and serialized shape
-  operations after preparation has closed.
-
-The new regressions were checked against the original production code before
-installation: CSS enclosure/intrinsic bounds, bridge bounds/continuation and PDF
-completion failed as expected. With the fixes, the focused owner suites and PDF
-case pass. Existing sub-DU overflow, integer sizing, retained-font and drawing
-controls are preserved; no baseline or proof was regenerated.
-
-The remaining list-specific work is the coverage and deliberately deferred
-scope above. Fractional width correctness no longer calls for a marker-specific
-workaround or a second layout path in tytui.
-
-Verification against the installed sibling checkouts, without overlays or
-temporary module files:
-
-| Module / scope | Normal tests | Race tests | Build / vet |
-| --- | --- | --- | --- |
-| `css-box-layout ./...` | Pass | Pass | Pass |
-| `pagelayout ./...` | Pass | Pass | Pass |
-| `typography ./...` | Pass | Pass | Pass |
-| `khipu ./...` | Pass | Pass | Pass |
-| `docrender ./...` | Pass | Pass | Pass |
-| `tytui ./demo/...` | Pass | Pass | Pass |
-
-Tests use `-count=1 -timeout=10m`, adding `-race` for race runs. Pagelayout's
-preview tests ran with permission to bind loopback ports. Changed Go files are
-gofmt-clean; documentation links and code fences were checked.
-
-## Follow-up hardening review (2026-12-08)
-
-The follow-up satisfies its scoped contracts. No new correctness defect was
-found in the reviewed implementation and exercised cases. CSS core now preserves
-the available-width inequality through fractional edge reconstruction, and the
-typography bridge preserves incoming atomic bounds through DU conversion. The
-permanent tests distinguish those bounds from physical primitives, cover strict
-overflow rejection and retain source/marker continuation and closed-session PDF
-output. An additional temporary CSS-core probe passed with nonzero left margins,
-zero right margins, nested content origins, raw and resolved fractional edges,
-and adjacent float32 receivers.
-
-These are conservative width contracts, not a promise that every intrinsic
-receiver fits arbitrary content. Signed margins, outside markers, overflowing
-descendants of definite-width boxes and height still need physical fit checks.
-Repeated outward conversion can widen a bound without changing frozen geometry.
-The implementation adds no epsilon acceptance, rendering adjustment or second
-layout path.
-
-The documentation review corrected CSS-core godoc that described every
-`IntrinsicWidths` value as a content width: the type also carries border-box
-bounds. Public API docs, helper comments and the owner READMEs now distinguish
-inward available widths, outward intrinsic bounds and nearest physical conversion.
-The CSS README now links the implemented pagelayout bridge instead of describing
-its wiring as future work. Tytui's READMEs state the visible-marker direction
-restriction and link the fractional PDF regression. The earlier defect records
-above now explicitly describe pre-fix behavior.
-
-**Recommended next increment:** a small regression-only PR for the source-event
-and discretionary-continuation gaps in the table above. Keep event affinity tests
-in pagelayout and the mixed-breaker continuation test in the reusable paragraph
-engine. Exercise marker-only progress, exact suffix/source coverage and immutable
-output after closure. No new marker API or pagination behavior is needed.
-The older TUI's list admission remains an optional experiment; RTL marker
-placement and the other deferred marker forms remain separate scope decisions.
-
-Fresh verification for this documentation review:
-
-| Scope | Normal | Race |
-| --- | --- | --- |
-| `css-box-layout ./layout` | Pass | Pass |
-| `pagelayout ./preparation/typography` | Pass | Pass |
-| `tytui ./demo/... -run 'Fractional\|List\|Marker'` | Pass | Pass |
-
-These runs used the installed checkouts, `-count=1 -timeout=90s`, and `-race`
-for race checks. The extra coordinate probe ran separately through a temporary
-Go overlay. The full normal/race/build/vet gate recorded in the implementation
-section was not repeated for this documentation-only review. Production Go syntax
-is unchanged; no fixture, replay control or proof was regenerated. Updated godoc
-was rendered and checked; changed Go files are gofmt-clean, and edited Markdown
-files passed local-link, code-fence and whitespace checks.
