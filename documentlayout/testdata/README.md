@@ -87,3 +87,51 @@ Whitespace/empty-line update: the four nested-auto controls were regenerated aft
 removing the empty inline-block's artificial line strut. Its principal box remains;
 its content height is zero. Numeric empty-atomic and primitive-rounding regressions
 in `nested_geometry_test.go` independently check the new geometry.
+
+## First-fit overflow control review (2026-12-08)
+
+The narrow first-fit control was stale. The current layout is correct under
+khipu's greedy overflow policy: after committing an earlier feasible break, it
+reconsiders the unaccepted material on the next line. If an indivisible object
+still cannot fit, that line ends at the next permitted boundary. Overflow is
+retained; subsequent text must not be added to that overfull line.
+
+For `Before <inline-block>שָׁלוֹם</inline-block> after.`, the containing width is
+100 CSS px. Root edges remove 20px; this block's padding removes another 6px.
+The line measure is therefore **74px (55.5 BP)**. The atomic border width is
+**100px (75 BP)**, so it overflows by **26px (19.5 BP)** on its own line.
+
+| Line | Visible material | Processed source bytes |
+| --- | --- | --- |
+| 1 | `Before` | `[0,7)` |
+| 2 | Atomic U+FFFC occurrence | `[7,11)` |
+| 3 | `after.` | `[11,17)` |
+
+Trailing spaces belong to the lines that consume them but produce no ink.
+The former control placed `after.` after the oversized object, increasing the
+overfull line from 75 BP to 109.122192 BP. The corrected third line adds
+21.97265625 BP of height and shifts the later material down by that amount.
+No renderer, CSS sizing, font or line-breaking implementation change was needed.
+
+Only `nested-auto-firstfit-narrow.svg` was regenerated with the existing
+generator. The other three controls remain byte-identical. XML and visual
+inspection confirmed the change; all 55 glyph IDs, outlines, clusters, source
+anchors, font hashes and colors are unchanged. Only the six `after.` glyphs
+and six later `nested` glyphs move.
+
+Independent regressions precede the snapshot comparison:
+
+- Khipu's `TestFirstFitCarriedOverfullAtomic` checks a carried/initial oversized
+  atom, exact overflow down to one DU, source consumption, and checkpoint
+  resumption through the public breaking/freezing APIs.
+- `TestNestedAutoFirstFitOverfullAtomicProof` checks the HTML fixture's derived
+  CSS measure, unchanged atomic width, line/source partition, overflow and
+  retained glyph placement with execution services disabled during rendering.
+- `TestDocumentWorkbenchNestedAutoHistoryAndExport` still compares all four
+  complete SVG controls and exercises retained history/export.
+
+Verification: full `go test ./... -count=1 -timeout=180s` and
+`go test -race ./... -count=1 -timeout=300s` pass in both khipu and tytui,
+including the new regressions and all four TUI snapshot/history/export cases.
+Both modules also pass `go build ./...` and `go vet ./...`. All four controls
+match fresh generator output exactly and parse as valid SVG XML.

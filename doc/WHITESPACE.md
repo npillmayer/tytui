@@ -578,17 +578,18 @@ replacements remain in place; direct uax requirements now match cords' current
 requirement. Tytui's intrinsic-measurement caller/tests use the current
 `paragraph.MeasureRequest` contract.
 
-Tytui's full normal and race suites have one unrelated failure:
-`TestDocumentWorkbenchNestedAutoHistoryAndExport` disagrees with the historical
-`nested-auto-firstfit-narrow.svg` control. An overwide inline object is now
-followed by a separate line, increasing later vertical positions. The failure
-reproduces with the pre-migration library sources, and the failing SVG is
-byte-identical before/after this work. Its cause requires a separate control
-review; this task leaves the expected SVG unchanged. All other tytui packages,
-including paragraph, replay and document-layout integrations, pass in both
-suites. No race was reported.
+The unrelated document SVG failure found during TYPE-WS-01 was subsequently
+reviewed (2026-12-08): the expected narrow first-fit control was wrong. Its
+100px atomic object cannot fit the 74px line measure and must overflow alone,
+with `after.` on the next line. The pre-migration and migrated layouts were
+byte-identical. The stale control alone was updated after independent khipu and
+document-layout regressions verified exact overflow, source consumption and
+retained glyph placement. See the [control review](../documentlayout/testdata/README.md#first-fit-overflow-control-review-2026-12-08).
+Follow-up verification: full normal and race suites pass in both khipu and tytui
+with the same uncached test flags and timeouts above; both also pass build and vet.
+All four document SVG controls match fresh generator output exactly.
 
-Fixture data and current replay controls are unchanged. No new whitespace mode,
+WS-00 fixture data and current replay controls are unchanged. No new whitespace mode,
 `<br>`, tab policy, separator normalization or page-break behavior is admitted.
 
 ### WS-01 — Content projection and neutral preparation
