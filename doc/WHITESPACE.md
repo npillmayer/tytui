@@ -1,7 +1,9 @@
 # Whitespace: design and implementation plan
 
-Status: **PRE-1 is implemented (2026-12-09)**: checked normal/pre source
-processing, four-space tab expansion and exact mappings in `css-box-layout/text`.
+Status: **PRE-1 and PRE-2 are implemented (2026-12-09)**: normal/pre source
+processing, four-space tab expansion and exact mappings in `css-box-layout/text`;
+fixed shaper-derived preserved spaces and no-wrap material in `khipu`, exposed
+through typography paragraph input.
 Document loading and preparation still admit normal only. **TYPE-WS-01 remains
 implemented (2026-12-08)** against unchanged WS-00 fixtures: source-backed LF,
 blank-line assembly, bidi scopes, CSS isolate continuation and retained output.
@@ -30,7 +32,7 @@ The current boundary spans several packages:
 | `pagelayout/content` | Audits authored declarations and effective styles for `white-space:normal`, projects `text.WhiteSpaceNormal`, and calls `text.NormalizeNormal` for each complete normalized inline group. This convenience entry now uses the shared processor. |
 | `css-box-layout` | Shares all six `text.WhiteSpace` values with mode-aware anonymous-box suppression. `text.PrepareInline` processes normal/pre and explicit four-space tab expansion with exact source maps; other processing modes fail. This does not provide preserved-space line layout. Finite structural fitting still rejects excess paragraph/fragment width; whole-scope completion can retain overflow. |
 | `pagelayout/preparation/typography` | Independently rejects non-normal whitespace during preflight. It carries source policy, processed bytes, source maps, atomic occurrences and out-of-band events into reusable preparation. |
-| `typography` / `khipu` | Provide reusable shaping, measurement, line breaking, exact suffix fitting and freezing. Khipu retains LF as independent `KTHardBreak` knots through both breakers and freezing; typography supplies source-style blank-line struts and independent bidi scopes. Preserved-space and no-wrap policies remain open. Fixed spacing controls elasticity, not preservation. |
+| `typography` / `khipu` | Provide reusable shaping, measurement, line breaking, exact suffix fitting and freezing. Khipu retains LF as independent `KTHardBreak` knots through both breakers and freezing; typography supplies source-style blank-line struts and independent bidi scopes. Neutral `WhitespacePolicy` compiles preserved U+0020 to retained fixed advances and suppresses optional/discretionary boundaries. Typography carries it through assembly, coverage and continuation. Document projection/admission is still pending. |
 
 Consequently, active `<pre>` requires an author override to
 `white-space:normal`. Removing the profile guards would admit text which later
@@ -175,7 +177,7 @@ processed runs with first-contributor `InputRun`, `Preserve`/`Wrap` facts, proje
 atomic offsets, and `WrapBoundary` permission at run/atomic joins. A disappearing
 space or soft hyphen uses its containing scope; other joins use the nearest common
 ancestor. Permission does not create Unicode opportunities, replace atomic-edge
-Unicode rules, override LF or split shaping clusters. PRE-2/PRE-4 will consume
+Unicode rules, override LF or split shaping clusters. PRE-4 will project
 these facts; existing document extraction does not yet project the new modes.
 
 `Span.Kind` is empty for identity, `collapsed`, `omitted`, or `expanded` for a
@@ -225,9 +227,10 @@ four source bytes or consume the source occurrence four times.
 ### Typography operations
 
 Keep elasticity, discardability and break eligibility independent. Fixed-width
-glue is not sufficient to preserve indentation. Extend neutral input beyond the
-current atom-only boundary overrides, with validated preservation and
-allow/prohibit facts where necessary. Source-backed mandatory breaks follow the
+glue alone is not sufficient to preserve indentation. PRE-2 adds
+`ParagraphInput.Whitespace` / typography `Input.Whitespace`: checked
+`khipu.WhitespacePolicy` ranges and optional join permissions, independent of
+font/feature styles. Ranges and boundaries use processed paragraph UTF-8 bytes. Source-backed mandatory breaks follow the
 agreed contract below; they do not require a separate force-override input API.
 Neither no-wrap restrictions nor discretionary replacements may bypass them.
 Never split an inseparable shaping cluster to honor a contradictory override.
@@ -238,7 +241,14 @@ receives U+0020, not substitute characters. This is the intended semantic maskin
 neither breaker needs CSS-mode branches. Keep source identity available for bidi,
 coverage and metrics. In particular, relabeling glue as text must not accidentally
 change trailing-space bidi treatment or which material shelters adjacent spaces
-from trimming. Small shared classification changes may be necessary.
+from trimming. Retained source glue now shelters adjacent spaces; zero-source
+fill remains neutral. Preserved spaces always have `MinW == W == MaxW`,
+calculated from summed shaper advances, with no nominal-width fallback. This
+overrides resolver elasticity. Width may vary across fonts/sizes, but never
+stretches or shrinks during fitting/freezing.
+With the initial LTR/start-aligned profile, this leaves short `pre` lines
+ragged-right. Fixed advances do not themselves choose bidi direction/alignment
+or clip long lines.
 
 Explicit controls must survive even if a shaper emits no glyph. Conversely, do
 not let a newline or tab become a visible missing-glyph box. Boundary processing,
@@ -499,8 +509,9 @@ work, with an unsupported-family error rather than a misleading `NoFit`.
 
 WS-00's explicit-line-break fixture slice, KHIPU-WS-01's source-backed LF
 portion and TYPE-WS-01 are **complete (2026-12-08)**. PRE-1's normal/pre
-processing and mapping fixtures are **complete (2026-12-09)**. Preserved-space
-typesetting, document projection/admission and deferred-mode processing remain pending.
+processing/mappings and PRE-2 preserved-space/no-wrap typesetting are
+**complete (2026-12-09)**. Document projection/admission, scoped overflow fitting
+and deferred-mode processing remain pending.
 The explicit line-break design in section 3 is settled; the later work must
 realize and verify it. Each package includes focused tests and affected API
 documentation. Sibling changes are part of the relevant package, not an assumption
@@ -508,7 +519,7 @@ that they will appear independently.
 
 ### Active PR sequence for `pre` (2026-12-09)
 
-**PRE-1 is implemented; PRE-2–5 remain planned.** This sequence replaces the earlier three-part
+**PRE-1–2 are implemented; PRE-3–5 remain planned.** This sequence replaces the earlier three-part
 outline by separating core overflow fitting from document integration and final
 admission. The existing WS identifiers below remain responsibility/reference
 labels. Dedicated CSS tab-property/positioning work remains deferred. Git,
@@ -517,7 +528,7 @@ commits and PR publication are handled by the user.
 | PR | Main owners | Deliverable | Admission |
 | --- | --- | --- | --- |
 | PRE-1 — implemented | `css-box-layout/text`, direct mode-type consumers | Source processing, fixed tab expansion and exact mappings | Closed |
-| PRE-2 | `khipu`, `typography` | Retained spaces and no-wrap prepared material | Closed |
+| PRE-2 — implemented | `khipu`, `typography` | Retained spaces and no-wrap prepared material | Closed |
 | PRE-3 | `css-box-layout/layout` | Box-owned overflow permission and distinct allocation/content bounds | Closed |
 | PRE-4 | `pagelayout/content`, `preparation/typography`, composition/extension paths | Detached projection and permission through the full fitting path | Closed |
 | PRE-5 | `pagelayout` loader/preflight, paint/proofs and documentation | Admit `pre` and demonstrate retained visible overflow | Enable `pre` only |
@@ -551,21 +562,62 @@ controls were not regenerated. Git was not used.
 
 #### PRE-2 — Compile preserved spaces and no-wrap boundaries
 
-Depends on PRE-1's contract; maps to remaining KHIPU-WS-01 and typography
-projection/assembly integration. Add only the neutral preservation/no-wrap facts
-needed for `pre`. Resolve them once into fixed retained space material and
-prohibited optional boundaries, retaining source identity and mandatory LF.
-No-wrap suppresses opportunities at punctuation/CJK boundaries and manual
-discretionaries as well as spaces. No CSS import or surrogate space character
-enters khipu. Audit shared trimming, content classification, bidi L1, intrinsic
-measurement, coverage and frozen widths rather than adding separate breaker paths.
+**Implemented (2026-12-09).** Khipu owns the neutral `WhitespacePolicy` on
+`ParagraphInput`; typography exposes the same contract on `paragraph.Input`.
+Ordered, disjoint `WhitespaceRange` values independently set `PreserveSpaces`
+and `NoWrap`. Uncovered bytes retain ordinary behavior. `WrapBoundary` permits
+or prohibits optional wrapping at a caller-resolved join; permission restores
+only an existing Unicode/atomic opportunity. All offsets are checked scalar
+boundaries in processed paragraph UTF-8 bytes. Preparation consumes the slices;
+retained material owns its compiled facts. No CSS types enter khipu.
 
-Acceptance: both breakers preserve leading/trailing and space-only material,
-retain one long line between explicit breaks at narrow widths, and report exact
-overflow. Test LF/EOF fixtures, mixed styles/modes, atomic edges, RTL, source metric
-struts, repeated cluster anchors, checkpoint continuation and equal-width refit.
-The shaper sees real spaces and no LF; no-wrap regions do not invoke discretionary
-replacement shaping. Retained glyphs/colors and normal regressions remain intact.
+Preserved U+0020 stays real source/shaper input. Summed shaper advances become
+fixed `MinW == W == MaxW`, including zero advances, with no nominal metric
+lookup or fallback. Space material remains `KTGlue` for bidi L1 and coverage;
+non-discardable source glue now shelters adjacent spaces in the common trimming
+classification. Zero-source fill stays neutral. Policy changes do not split
+shaping runs/clusters; an indivisible whitespace cluster containing a preserved
+space is retained and fixed as a whole. Long knot candidates split structurally
+at cluster boundaries before the source-length limit, without permitting a break.
+
+No-wrap masks optional Unicode/atomic boundaries after the original policy is
+resolved, including punctuation and CJK. It suppresses manual replacements before
+shaping and automatic discovery for entirely prohibited words. Mixed-word manual
+measurement counts only eligible positions. Source soft hyphens remain available
+for no-break shaping context and source consumption. LF, blank lines, terminal
+EOF semantics and explicit source boundaries are unchanged.
+
+Typography forwards the policy during preparation. Existing assembly retains
+space-only source font metrics, full line heights and `SpaceCoverage`; LF stays
+outside rendered coverage. Exact overflow, changed-width checkpoint continuation
+and service-free equal-width refitting use the shared prepared/frozen paths.
+Rendering still consumes retained geometry and separate paint. No loader,
+document preflight, projection or overflow-permission gate changed.
+
+Evidence: khipu's `TestPreservedSpacesBothBreakers`,
+`TestPreservedSpacesAtomicAndMixedPermissions`,
+`TestNoWrapFiltersIndividualDiscretionaries`,
+`TestPreservedZeroAdvanceAndExactOverflow`, `TestWhitespacePolicyValidationAndPermissions`
+and `TestRetainedSourceGlueSheltersSpaces` cover both breakers, repeated anchors
+with non-nominal space advances, leading/trailing/space-only lines, zero advances,
+one-DU overflow, mixed permissions, atomics, RTL, intrinsic widths and continuation.
+`TestPreservedLongSpaceSequence` checks source spans beyond one knot's length
+capacity; `TestWhitespacePolicyAfterAtomicOverrides` pins edge-policy precedence.
+Typography's `TestPreservedExplicitBreakFixtures`,
+`TestPreservedSpaceMetricsAndMixedRanges`,
+`TestPreservedSpacesContinuationRefitAndCoverage` and
+`TestPreservedRealFontRetainedRendering` add unchanged WS-00 fixtures, source
+struts/coverage, retained prefix reuse and pinned-font Hebrew/L1/paint/lifetime proofs.
+
+Verification (2026-12-09): full installed `go test ./... -count=1 -timeout=180s`
+and `go test -race ./... -count=1 -timeout=300s` pass in `khipu`, `typography`,
+`pagelayout`, `css-box-layout` and `tytui`. All five also pass `go build ./...`
+and `go vet ./...`. These include the unchanged closed-admission, normal
+whitespace, document proof and replay regressions. Go formatting is checked.
+Sibling changes were tested with overlays before installation; original/staged
+hashes were checked when installing, and full verification used the installed
+files without overlays. No WS-00, SVG or replay control was regenerated. Git
+was not used.
 
 #### PRE-3 — Permit scoped text overflow in CSS core fitting
 
@@ -701,8 +753,9 @@ document groups is PRE-4 work; other processing modes stay explicitly unsupporte
 
 Prerequisite: WS-00's neutral control contract; coordinate with BOX-WS-01.
 
-**Status: source-backed LF portion complete (2026-12-08).** Space preservation,
-new no-wrap policies and other separator/generated-control semantics remain open.
+**Status: LF complete (2026-12-08); preserved fixed spaces and no-wrap
+complete in PRE-2 (2026-12-09).** Other separator/generated-control semantics
+remain open.
 No loader or typography admission check changed.
 
 - `KTHardBreak` carries the LF's original byte/scalar range, zero fixed width,
@@ -746,18 +799,11 @@ and closed-loader-profile regressions. Staged changes were checked with Go's
 overlay support and installed with baseline/content hash checks; WS-00 expected
 data was not regenerated. Production changes are confined to khipu.
 
-Remaining work for the broader package:
-
-Extend prepared material with preservation and wrapping facts. Add no-wrap
-suppression of optional/discretionary breaks while preserving LF's mandatory
-termination. Validate remaining byte/cluster/atomic policy boundaries consistently
-in FirstFit, Knuth–Plass, intrinsic measurement and freezing; retain the LF
-regressions above as the baseline.
-
-Remaining acceptance: preserved spaces survive selection/freezing and no-wrap
-suppresses optional breaks. LF identity, source ranges, exact-width termination
-and exact checkpoint progress must continue to pass. Both breakers agree on
-permitted boundaries, without requiring identical optional choices.
+PRE-2 above completes the preserved-space/no-wrap portion through the same
+shared preparation, discovery, trimming, measurement and freezing paths. Both
+breakers agree on permitted boundaries without requiring identical optional
+choices. Remaining work concerns deferred separators/modes and document
+projection/admission, not LF or fixed preserved-space material.
 
 ### TYPE-WS-01 — Paragraph integration and blank lines
 
@@ -978,13 +1024,14 @@ generate its own oracle. No routing fuzz target is proposed.
 
 The source-backed explicit-break representation, line/EOF semantics, consumption,
 continuation and bidi responsibilities in section 3 are **agreed**. Khipu's LF
-material/breaking/freezing and typography integration are implemented; CSS
-whitespace processing and admission are pending.
+material/breaking/freezing, fixed preserved-space/no-wrap input and typography
+integration are implemented. PRE-1 supplies normal/pre source processing;
+document projection and admission remain pending.
 The delivery scope in section 2 is settled: `pre` is the priority, `pre-line` is
 optional, and `pre-wrap`/`break-spaces` are deferred. Fixed four-space expansion
 is also settled; CSS tab sizing is deferred. Unwrapped `pre` with visible,
 box-authorized horizontal text overflow is agreed as specified in section 4.
-Its implementation is scheduled in PRE-2–5. The other questions below
+Its remaining implementation is scheduled in PRE-3–5. The other questions below
 remain **open**; their recommendations are not adopted
 behavior. Resolve the remaining contract questions in WS-00 and detailed API or
 algorithm questions before their dependent package. Follow CSS-defined semantics
@@ -993,7 +1040,7 @@ except for the explicit tab policy departure in section 2.
 | Decision | Recommendation | Needed before |
 | --- | --- | --- |
 | Delivery evidence | For each mode admitted under section 2's reduced scope, verify finite fitting as well as extraction/preview. Deferred modes remain rejected; their fixtures and algorithms do not block `pre`. | Each active delivery gate |
-| Remaining neutral input shape and ownership | PRE-1 supplies processed runs, exact maps, copied scopes and join permissions in core `text`, which now also owns the mode enum. Design their detached projection into `GroupInput` and CSS-free operations in khipu. Tabs already expand during processing; no neutral tab API or duplicate `Breaks` slice is needed. | PRE-2 / PRE-4 |
+| Remaining neutral input shape and ownership | PRE-1 supplies processed runs, exact maps, copied scopes and join permissions in core `text`, which now also owns the mode enum. Khipu now accepts neutral `WhitespacePolicy` ranges/join permissions. Design their detached projection through `GroupInput`. Tabs already expand during processing; no neutral tab API or duplicate `Breaks` slice is needed. | PRE-4 |
 | Mixed modes | Support mixtures of the modes admitted at each gate, preserving ancestry. If a necessary combination is not yet representable, reject it in whole-document preflight with a source range; never choose one paragraph-wide mode silently. Pin the exact admitted combinations. | WS-02 and every later gate |
 | Overflow representation | Section 4 settles behavior. Finalize the minimal core-owned policy and allocation/content-bounds representation, including owner qualification through nested composition. Keep existing strict defaults and true intrinsic widths; CSS hanging remains deferred. | PRE-3 |
 | Remaining separator profile | Bidi analysis and CSS-derived isolate continuation are implemented. Specify the detailed NEL, U+2028/U+2029 and CR/form-feed source-processing profile separately from LF. Keep current normal expectations unless explicitly corrected; do not flatten different separators to LF. | WS-00 / BOX-WS-01 |
@@ -1002,9 +1049,10 @@ except for the explicit tab policy departure in section 2.
 | `<br>` and other text features | Keep `<br>`, decoration, additional line-height/wrapping policies and browser UA defaults outside this work. Reuse the new control machinery if they are separately adopted. | WS-00 |
 | Work limits | Charge expanded text/control/candidate work through existing preparation and fitting/search budgets where applicable. Any new caps are working hypotheses to measure with fixtures, not a reason to truncate lines or return an unproven best result. | BOX-WS-01 / WS-05 |
 
-The explicit-break foundation and PRE-1 source processing are complete. Next
-implement PRE-2's retained spaces and no-wrap material, using the delivered
-processing facts; follow the remaining PR sequence before opening the `pre`
-gate. Broader deferred-mode/property fixtures are not
+The explicit-break foundation, PRE-1 source processing and PRE-2 retained
+spaces/no-wrap material are complete. Next implement PRE-3 scoped text-overflow
+permission and separate allocation/content bounds in CSS core, then PRE-4
+detached projection and PRE-5 admission/proofs. Keep the `pre` gate closed
+until those steps agree. Broader deferred-mode/property fixtures are not
 prerequisites. This document does not itself enable any new runtime mode or
 authorize the deferred constrained-pagination extension.
