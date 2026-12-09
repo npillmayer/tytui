@@ -1,8 +1,11 @@
 # Whitespace: design and implementation plan
 
-Status: **TYPE-WS-01 is implemented (2026-12-08)** against unchanged WS-00
-fixtures: source-backed LF, blank-line assembly, bidi scopes, CSS isolate
-continuation and retained output. CSS whitespace admission remains unchanged. The contract in section 3 is agreed;
+Status: **PRE-1 is implemented (2026-12-09)**: checked normal/pre source
+processing, four-space tab expansion and exact mappings in `css-box-layout/text`.
+Document loading and preparation still admit normal only. **TYPE-WS-01 remains
+implemented (2026-12-08)** against unchanged WS-00 fixtures: source-backed LF,
+blank-line assembly, bidi scopes, CSS isolate continuation and retained output.
+The contract in section 3 is agreed;
 the wider whitespace programme remains proposed. The agreed tab policy
 (2026-12-09) is fixed expansion to four spaces; CSS tab-stop support is deferred.
 The agreed `pre` target is unwrapped lines with visible horizontal text overflow;
@@ -24,8 +27,8 @@ The current boundary spans several packages:
 | Component | Current behavior and limitation |
 | --- | --- |
 | `w3c-dom/style/textstyle` | Resolves all six whitespace keywords and the HTML `pre` hint before detachment. It describes policy; it does not transform text. Checked `tab-size` support is not required by the agreed fixed-expansion profile. |
-| `pagelayout/content` | Audits authored declarations and effective styles for `white-space:normal`, projects `layout.WhiteSpaceNormal`, and calls `text.NormalizeNormal` for each complete normalized inline group. |
-| `css-box-layout` | Has all six `layout.WhiteSpace` values and mode-aware anonymous-box suppression. Its shared text transformer implements `normal`; the enum alone does not provide preserved-space layout. Finite structural fitting rejects excess paragraph/fragment width; whole-scope completion can retain overflow. |
+| `pagelayout/content` | Audits authored declarations and effective styles for `white-space:normal`, projects `text.WhiteSpaceNormal`, and calls `text.NormalizeNormal` for each complete normalized inline group. This convenience entry now uses the shared processor. |
+| `css-box-layout` | Shares all six `text.WhiteSpace` values with mode-aware anonymous-box suppression. `text.PrepareInline` processes normal/pre and explicit four-space tab expansion with exact source maps; other processing modes fail. This does not provide preserved-space line layout. Finite structural fitting still rejects excess paragraph/fragment width; whole-scope completion can retain overflow. |
 | `pagelayout/preparation/typography` | Independently rejects non-normal whitespace during preflight. It carries source policy, processed bytes, source maps, atomic occurrences and out-of-band events into reusable preparation. |
 | `typography` / `khipu` | Provide reusable shaping, measurement, line breaking, exact suffix fitting and freezing. Khipu retains LF as independent `KTHardBreak` knots through both breakers and freezing; typography supplies source-style blank-line struts and independent bidi scopes. Preserved-space and no-wrap policies remain open. Fixed spacing controls elasticity, not preservation. |
 
@@ -148,21 +151,48 @@ is required; tests use pinned fonts.
 
 ### Source processing
 
-Use a shared, font-free input resembling `text.InlineInput`: text runs with
-computed whitespace modes, compact inline ancestry, owner defaults and atomic
-occurrences. A proposed `text.PrepareInline` returns a processed inline plan.
-Neither structure contains DOM/style pointers or mutable layout nodes.
+PRE-1 implements `text.PrepareInline(InlineInput) (InlinePlan, error)`.
+`InlineInput` contains decoded group `Source`, `Scopes` (parent indexes and
+computed modes), `Runs` (source ranges and scope indexes), atomic U+FFFC offsets,
+and an explicit tab policy. Scope zero retains owner defaults even for empty
+input. Runs partition valid UTF-8 at scalar boundaries in structural order;
+closed scopes cannot be reopened. Atomic interiors are separate input groups.
+There are no DOM/style pointers, fonts, callbacks or mutable layout nodes.
 
-The existing dependency is `layout` → `text`, so the new transformer cannot
-import `layout.WhiteSpace`. Recommended resolution: move the single shared mode
-type to `text` and update layout and its current library integrations directly.
-Keep its semantics and one definition; add neither a reverse import nor an alias
-kept solely for compatibility. Settle this package ownership in BOX-WS-01.
+`text.WhiteSpace` now owns the shared six-value mode domain; layout and direct
+pagelayout/tytui consumers use it without compatibility aliases. The dependency
+remains `layout` → `text`. Processing currently admits only normal/pre, regardless
+of which modes construction recognizes. `NormalizeNormal` is a convenience entry
+into this same engine, preserving current output and mapping conventions.
 
 Run modes alone are insufficient: boundary wrapping can depend on the nearest
 common ancestor. Preserve enough normalized source structure to derive that
 policy before detachment; do not reconstruct ancestry from BoxID ordering.
 Atomic interiors remain separate groups and routing boundaries remain fences.
+
+`InlinePlan` owns its result slices and processed text. It retains copied scopes,
+processed runs with first-contributor `InputRun`, `Preserve`/`Wrap` facts, projected
+atomic offsets, and `WrapBoundary` permission at run/atomic joins. A disappearing
+space or soft hyphen uses its containing scope; other joins use the nearest common
+ancestor. Permission does not create Unicode opportunities, replace atomic-edge
+Unicode rules, override LF or split shaping clusters. PRE-2/PRE-4 will consume
+these facts; existing document extraction does not yet project the new modes.
+
+`Span.Kind` is empty for identity, `collapsed`, `omitted`, or `expanded` for a
+one-tab/four-space association. Maps cover every decoded source byte. Identity
+spans may cross run boundaries; callers intersect them with their original node
+ranges. Non-identity spans are whole associations, not bytewise translations.
+Collapsed output takes the first contributor's run while retaining all input
+contributors in the span. No source character is invented for expanded output.
+
+`ExpandTabsToFourSpaces` is explicit. The default `RejectPreservedTabs` keeps
+normal collapse but rejects tabs in pre. Decoded CR, form feed, NEL, U+2028 and
+U+2029 in pre are explicitly rejected for now; LF is retained. Normal's existing
+CR/form-feed collapse and other-separator behavior remain unchanged. The processor
+does not repeat HTML newline preprocessing or strip another initial `<pre>` LF.
+`ProcessingError` retains source ranges where applicable and distinct wrapped
+causes for malformed metadata, unsupported modes, tabs and separators; failures
+publish a zero plan. See [the owning API guide](../../css-box-layout/text/README.md).
 
 The processing result needs:
 
@@ -468,8 +498,9 @@ work, with an unsupported-family error rather than a misleading `NoFit`.
 ## 5. Work packages and delivery gates
 
 WS-00's explicit-line-break fixture slice, KHIPU-WS-01's source-backed LF
-portion and TYPE-WS-01 are **complete (2026-12-08)**. Wider whitespace-mode
-fixtures, processing and admission remain **pending**.
+portion and TYPE-WS-01 are **complete (2026-12-08)**. PRE-1's normal/pre
+processing and mapping fixtures are **complete (2026-12-09)**. Preserved-space
+typesetting, document projection/admission and deferred-mode processing remain pending.
 The explicit line-break design in section 3 is settled; the later work must
 realize and verify it. Each package includes focused tests and affected API
 documentation. Sibling changes are part of the relevant package, not an assumption
@@ -477,7 +508,7 @@ that they will appear independently.
 
 ### Active PR sequence for `pre` (2026-12-09)
 
-All five PRs below are **planned**. This sequence replaces the earlier three-part
+**PRE-1 is implemented; PRE-2–5 remain planned.** This sequence replaces the earlier three-part
 outline by separating core overflow fitting from document integration and final
 admission. The existing WS identifiers below remain responsibility/reference
 labels. Dedicated CSS tab-property/positioning work remains deferred. Git,
@@ -485,7 +516,7 @@ commits and PR publication are handled by the user.
 
 | PR | Main owners | Deliverable | Admission |
 | --- | --- | --- | --- |
-| PRE-1 | `css-box-layout/text`, direct mode-type consumers | Source processing, fixed tab expansion and exact mappings | Closed |
+| PRE-1 — implemented | `css-box-layout/text`, direct mode-type consumers | Source processing, fixed tab expansion and exact mappings | Closed |
 | PRE-2 | `khipu`, `typography` | Retained spaces and no-wrap prepared material | Closed |
 | PRE-3 | `css-box-layout/layout` | Box-owned overflow permission and distinct allocation/content bounds | Closed |
 | PRE-4 | `pagelayout/content`, `preparation/typography`, composition/extension paths | Detached projection and permission through the full fitting path | Closed |
@@ -493,20 +524,30 @@ commits and PR publication are handled by the user.
 
 #### PRE-1 — Process source text and retain correspondence
 
-Maps to WS-00's active fixtures and BOX-WS-01. Finalize the minimal detached
-processing contract before coding: run modes, normalized ancestry/atomic fences,
-processed bytes, complete mappings and preservation/wrapping facts. Move the
-shared whitespace domain to `text` if required by the dependency direction and
-update direct consumers without aliases. Implement `normal` and `pre` processing
-on one path; apply caller-selected four-space expansion without changing shared
-CSS defaults. No font, tab-stop or renderer services enter this transform.
+**Implemented (2026-12-09).** Maps to WS-00's active processing fixtures and
+BOX-WS-01. The delivered contract is described in section 3 and the owning
+`text` package guide. Reusable implementation and tests live in css-box-layout;
+pagelayout adds an HTML-processing/profile integration test. Tytui's only code
+change is the direct mode-constant migration. No loader/preparation gate opened.
 
-Acceptance: independently specified outputs/maps for indentation, repeated and
-trailing spaces, all tab positions, LF/blank lines, multibyte neighbors, cross-node
-styles, atomics and omitted source. Pin decoded CR/form-feed/other-separator
-handling or explicit rejection; do not silently flatten Unicode separators.
-Check the HTML parser's initial `<pre>` newline handling so it is not repeated by
-the transformer. Existing `normal` outputs/maps and loader rejections stay intact.
+Evidence: `TestPrepareInlineExactMappings`, `TestPrepareInlineMixedOwnership`,
+`TestPrepareInlineForcedEdgesAndAtomics`, `TestPrepareInlineRejectsBeforePublication`
+and `TestPrepareInlineDetachedAndConcurrent` pin text/maps, first-contributor
+ownership, preservation/wrapping facts, ancestry, atomics, located errors and
+independent results. Existing mode-aware box-generation tests use the shared type.
+Pagelayout's `TestPreSourceProcessingBeforeAdmission` proves literal CRLF and
+initial-LF preprocessing happen once, preserves a remaining leading LF and exact
+tab/UTF-8 maps across inline nodes, and verifies pre rejection plus the normal
+override. Existing WS-00 source-map and profile fixtures remain unchanged.
+
+Verification (2026-12-09): focused regressions and full installed
+`go test ./... -count=1 -timeout=180s` and
+`go test -race ./... -count=1 -timeout=300s` pass in `css-box-layout`, `pagelayout`
+and `tytui`. All three also pass `go build ./...` and `go vet ./...` with existing
+local dependency wiring. Staged changes were checked with Go overlays before
+installation; installed files were baseline/content hash-verified and the full
+suites ran without overlays. WS-00 fixtures, document SVG controls and replay
+controls were not regenerated. Git was not used.
 
 #### PRE-2 — Compile preserved spaces and no-wrap boundaries
 
@@ -642,25 +683,19 @@ whitespace properties and HTML `pre` hints remain in use.
 
 ### BOX-WS-01 — Pure processing and structural input
 
-Prerequisite: WS-00's representation decisions.
+**Status: active normal/pre processing scope implemented by PRE-1 (2026-12-09).**
+Section 3 describes the delivered `text.PrepareInline` contract and shared
+`text.WhiteSpace` domain. Exact source maps, first-contributor ownership,
+normal/pre mixtures, normalized ancestry, atomic fences and optional-boundary
+permission are tested without fonts or mutable layout nodes. Existing
+mode-dependent box suppression and owner inheritance retain their regressions.
 
-In `css-box-layout/text`, implement the source-aware processing model in section
-3. Relocate the existing whitespace mode domain as agreed to preserve the
-`layout` → `text` dependency direction; update affected library references.
-Retain normalized ancestry, atomic fences and complete transformation maps.
-Verify the builder's existing
-mode-dependent suppression and owner defaults against preserved-only groups.
-Implement the caller-selected four-space expansion with source correspondence;
-do not add `layout.TabSize`, tab intervals or typography tab metadata.
-
-Acceptance: mixed nodes/modes, spaces around breaks and atomics, valid UTF-8,
-CR/LF cases and omitted contributors have independent scalar expectations.
-Tab fixtures cover leading, interior, trailing, consecutive and tab-only input;
-each tab expands to four spaces independent of position, with exact mappings
-across mixed modes, styles and multibyte neighbors. Normal-mode results and maps
-remain covered after collapse; expansion must not be applied twice.
-Distinguish HTML input preprocessing from decoded text processing so a newline
-is not normalized or stripped twice. Existing normal behavior remains covered.
+Four-space tab expansion is caller-selected and happens once. The processor
+preserves LF; unsupported preserved separators fail with original source ranges.
+Normal processing remains the existing baseline. HTML preprocessing is checked
+separately by the pagelayout integration test. There is no `layout.TabSize`, tab
+interval or typography tab service. Extracting these richer inputs from actual
+document groups is PRE-4 work; other processing modes stay explicitly unsupported.
 
 ### KHIPU-WS-01 — Preservation and boundary operations
 
@@ -958,7 +993,7 @@ except for the explicit tab policy departure in section 2.
 | Decision | Recommendation | Needed before |
 | --- | --- | --- |
 | Delivery evidence | For each mode admitted under section 2's reduced scope, verify finite fitting as well as extraction/preview. Deferred modes remain rejected; their fixtures and algorithms do not block `pre`. | Each active delivery gate |
-| Remaining neutral input shape and ownership | Shared CSS-aware processing in core `text`; move the existing whitespace enum there to avoid a `layout`/`text` import cycle. Design detached preservation/wrapping data in `GroupInput` and CSS-free operations in khipu. Tabs expand during processing, with no neutral tab API. The agreed break contract uses retained text and derived khipu items, without a duplicate `Breaks` slice. Final API names and remaining boundary constraints are still to be designed. | BOX-WS-01 / KHIPU-WS-01 |
+| Remaining neutral input shape and ownership | PRE-1 supplies processed runs, exact maps, copied scopes and join permissions in core `text`, which now also owns the mode enum. Design their detached projection into `GroupInput` and CSS-free operations in khipu. Tabs already expand during processing; no neutral tab API or duplicate `Breaks` slice is needed. | PRE-2 / PRE-4 |
 | Mixed modes | Support mixtures of the modes admitted at each gate, preserving ancestry. If a necessary combination is not yet representable, reject it in whole-document preflight with a source range; never choose one paragraph-wide mode silently. Pin the exact admitted combinations. | WS-02 and every later gate |
 | Overflow representation | Section 4 settles behavior. Finalize the minimal core-owned policy and allocation/content-bounds representation, including owner qualification through nested composition. Keep existing strict defaults and true intrinsic widths; CSS hanging remains deferred. | PRE-3 |
 | Remaining separator profile | Bidi analysis and CSS-derived isolate continuation are implemented. Specify the detailed NEL, U+2028/U+2029 and CR/form-feed source-processing profile separately from LF. Keep current normal expectations unless explicitly corrected; do not flatten different separators to LF. | WS-00 / BOX-WS-01 |
@@ -967,8 +1002,9 @@ except for the explicit tab policy departure in section 2.
 | `<br>` and other text features | Keep `<br>`, decoration, additional line-height/wrapping policies and browser UA defaults outside this work. Reuse the new control machinery if they are separately adopted. | WS-00 |
 | Work limits | Charge expanded text/control/candidate work through existing preparation and fitting/search budgets where applicable. Any new caps are working hypotheses to measure with fixtures, not a reason to truncate lines or return an unproven best result. | BOX-WS-01 / WS-05 |
 
-The explicit-break foundation is complete. Start PRE-1 with the detached
-processing contract and focused independent fixtures; follow the five-PR sequence
-before opening the `pre` gate. Broader deferred-mode/property fixtures are not
+The explicit-break foundation and PRE-1 source processing are complete. Next
+implement PRE-2's retained spaces and no-wrap material, using the delivered
+processing facts; follow the remaining PR sequence before opening the `pre`
+gate. Broader deferred-mode/property fixtures are not
 prerequisites. This document does not itself enable any new runtime mode or
 authorize the deferred constrained-pagination extension.
