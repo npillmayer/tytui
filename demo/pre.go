@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/khipu/contracts"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
@@ -23,13 +22,20 @@ import (
 	"tytui/fontselection"
 )
 
-// PreProof is detached diagnostic evidence for a single pre paragraph. CSS bounds
-// use pixels; outline and line records use big points. No live preparation or
-// fonts are needed to inspect these records or display SVG.
+// PreProofBounds is a rectangle in receiver-relative CSS pixels. Float64 retains
+// the sum of the CSS origin and local bounds without narrowing the translation.
+// It describes allocation or source advances, not glyph ink.
+type PreProofBounds struct{ X, Y, W, H float64 }
+
+// PreProof is detached diagnostic evidence for a single pre paragraph. Allocation
+// and TextBounds share the receiving rectangle's origin in CSS pixels. Outline
+// and SVG use that same origin in big points (one CSS pixel is 0.75 big points).
+// TextBounds includes preserved spaces but excludes right-skip slack, atomics and
+// generated markers. No live preparation or fonts are needed to inspect or draw it.
 type PreProof struct {
 	SVG                    []byte
 	Text                   string
-	Allocation, TextBounds layout.Rect
+	Allocation, TextBounds PreProofBounds
 	Outline                render.ParagraphProof
 }
 
@@ -118,7 +124,8 @@ func RenderPreSVG(ctx context.Context, fontFile, htmlFile string, width float32)
 	if err != nil {
 		return nil, err
 	}
-	x, y := .75*float64(g.X), .75*float64(g.Y)
+	originX, originY := float64(g.X), float64(g.Y)
+	x, y := .75*originX, .75*originY
 	for i := range proof.Glyphs {
 		proof.Glyphs[i].X += x
 		proof.Glyphs[i].Y += y
@@ -132,7 +139,13 @@ func RenderPreSVG(ctx context.Context, fontFile, htmlFile string, width float32)
 	proof.MaxX += x
 	proof.MinY += y
 	proof.MaxY += y
-	out := &PreProof{Text: g.Input.Text, Allocation: layout.Rect{X: g.X, Y: g.Y, W: placed.Extent.W, H: placed.Extent.H}, TextBounds: placed.TextBounds, Outline: *proof}
+	out := &PreProof{
+		Text:       g.Input.Text,
+		Allocation: PreProofBounds{originX, originY, float64(placed.Extent.W), float64(placed.Extent.H)},
+		TextBounds: PreProofBounds{originX + float64(placed.TextBounds.X), originY + float64(placed.TextBounds.Y),
+			float64(placed.TextBounds.W), float64(placed.TextBounds.H)},
+		Outline: *proof,
+	}
 	var svg strings.Builder
 	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.6f %.6f %.6f %.6f"><title>Retained preformatted paragraph</title><rect x="%.6f" y="%.6f" width="%.6f" height="%.6f" fill="white"/>`, proof.MinX-12, proof.MinY-12, proof.MaxX-proof.MinX+24, proof.MaxY-proof.MinY+24, proof.MinX-12, proof.MinY-12, proof.MaxX-proof.MinX+24, proof.MaxY-proof.MinY+24)
 	fmt.Fprintf(&svg, `<rect id="allocation" x="%.6f" y="%.6f" width="%.6f" height="%.6f" fill="#eff6ff" stroke="#94a3b8" stroke-width="0.5"/>`, x, y, .75*float64(placed.Extent.W), .75*float64(placed.Extent.H))

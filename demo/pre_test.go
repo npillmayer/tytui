@@ -35,7 +35,7 @@ func TestPreRetainedSVGAndPDF(t *testing.T) {
 			if proof.Text != source || len(proof.Outline.Lines) != 6 {
 				t.Fatalf("source processing or blank/terminal LF semantics changed: %q, %d lines", proof.Text, len(proof.Outline.Lines))
 			}
-			if proof.Allocation.W != tc.width || proof.TextBounds.W <= 180 || proof.TextBounds.W >= 650 {
+			if proof.Allocation.W != float64(tc.width) || proof.TextBounds.W <= 180 || proof.TextBounds.W >= 650 {
 				t.Fatal("allocation and natural text bounds were conflated", proof.Allocation, proof.TextBounds)
 			}
 			lines := proof.Outline.Lines

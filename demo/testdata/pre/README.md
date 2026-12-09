@@ -48,3 +48,13 @@ alignment. Short and blank lines therefore span their allocation; overlong lines
 retain their full source advance. The mixed-mode alignment follow-up changed
 only these guides in the SVG controls. Glyph paths, positions, paint and viewport
 bounds stayed identical; the tests retain the original natural source widths.
+
+`PreProof.Allocation` and `PreProof.TextBounds` use the receiving rectangle's
+origin in CSS pixels. Outline records and SVG use that same origin in big points
+(0.75bp per CSS pixel). Text bounds describe source advances, including preserved
+spaces, without right-skip slack or generated/atomic material; they are not ink
+bounds. The diagnostic rectangles use float64 so adding a fractional used origin
+to local text bounds does not narrow the translation back to float32.
+`TestPreProofReceiverCoordinates` covers padding, nested signed margins, overflow,
+blank lines and a fractional origin plus a nonzero local text offset. Existing
+SVG controls are unchanged by this metadata correction.

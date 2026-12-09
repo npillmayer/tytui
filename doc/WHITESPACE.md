@@ -826,6 +826,21 @@ without overlays, in `pagelayout`, `tytui`, `typography`, `khipu` and
 the corrected policy and updated proof assertions pass. All changed Go files
 are formatted.
 
+PreProof coordinate follow-up (2026-12-09): tytui now translates retained local
+text bounds into the receiving rectangle's coordinates, matching allocation,
+glyph and line placement. Both diagnostic bounds use float64 CSS pixels;
+outline/SVG coordinates use the same origin in big points. This preserves the
+sum of fractional used origins and local offsets without another float32
+narrowing. Source advances remain distinct from ink and right-skip slack.
+Focused regressions cover padded and nested owners, signed margins, visible
+overflow, blank lines, fractional placement and nonzero local text offsets.
+The correction changes metadata only; existing SVG controls are unchanged.
+Verification passed (2026-12-09) in tytui: the focused pre proof tests, full
+`go test ./... -count=1 -timeout=300s` and
+`go test -race ./... -count=1 -timeout=360s`, `go build ./...` and
+`go vet ./...`. The origin regressions failed before the correction. No sibling
+module changes or control regeneration were needed.
+
 For every PR, run focused owner regressions, full normal/race suites and build/vet
 in changed owning modules, plus affected dependent integration suites using local
 replacements. PRE-5 verifies the complete CSS core → typography → pagelayout
