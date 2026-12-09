@@ -1,9 +1,10 @@
 # Whitespace: design and implementation plan
 
-Status: **PRE-1 and PRE-2 are implemented (2026-12-09)**: normal/pre source
+Status: **PRE-1–3 are implemented (2026-12-09)**: normal/pre source
 processing, four-space tab expansion and exact mappings in `css-box-layout/text`;
 fixed shaper-derived preserved spaces and no-wrap material in `khipu`, exposed
-through typography paragraph input.
+through typography paragraph input; scoped text overflow and separate allocation/content
+bounds in CSS core fitting.
 Document loading and preparation still admit normal only. **TYPE-WS-01 remains
 implemented (2026-12-08)** against unchanged WS-00 fixtures: source-backed LF,
 blank-line assembly, bidi scopes, CSS isolate continuation and retained output.
@@ -11,7 +12,8 @@ The contract in section 3 is agreed;
 the wider whitespace programme remains proposed. The agreed tab policy
 (2026-12-09) is fixed expansion to four spaces; CSS tab-stop support is deferred.
 The agreed `pre` target is unwrapped lines with visible horizontal text overflow;
-its box-owned fitting permission is planned, not implemented. Section 5 gives
+its box-owned fitting permission is implemented in core; document projection and
+admission remain pending. Section 5 gives
 the active five-PR sequence. This plan covers
 pagelayout's source loading, immutable preparation,
 finite fitting and page selection. Conceptual API names describe responsibilities,
@@ -30,7 +32,7 @@ The current boundary spans several packages:
 | --- | --- |
 | `w3c-dom/style/textstyle` | Resolves all six whitespace keywords and the HTML `pre` hint before detachment. It describes policy; it does not transform text. Checked `tab-size` support is not required by the agreed fixed-expansion profile. |
 | `pagelayout/content` | Audits authored declarations and effective styles for `white-space:normal`, projects `text.WhiteSpaceNormal`, and calls `text.NormalizeNormal` for each complete normalized inline group. This convenience entry now uses the shared processor. |
-| `css-box-layout` | Shares all six `text.WhiteSpace` values with mode-aware anonymous-box suppression. `text.PrepareInline` processes normal/pre and explicit four-space tab expansion with exact source maps; other processing modes fail. This does not provide preserved-space line layout. Finite structural fitting still rejects excess paragraph/fragment width; whole-scope completion can retain overflow. |
+| `css-box-layout` | Shares all six `text.WhiteSpace` values with mode-aware anonymous-box suppression. `text.PrepareInline` processes normal/pre and explicit four-space tab expansion with exact source maps; other processing modes fail. This does not provide preserved-space line layout. Finite structural fitting now supports explicit owner-qualified text overflow with separate allocation/content bounds; structural, atomic, marker and vertical checks remain strict. Build does not infer permission from CSS. Document forwarding remains PRE-4 work. |
 | `pagelayout/preparation/typography` | Independently rejects non-normal whitespace during preflight. It carries source policy, processed bytes, source maps, atomic occurrences and out-of-band events into reusable preparation. |
 | `typography` / `khipu` | Provide reusable shaping, measurement, line breaking, exact suffix fitting and freezing. Khipu retains LF as independent `KTHardBreak` knots through both breakers and freezing; typography supplies source-style blank-line struts and independent bidi scopes. Neutral `WhitespacePolicy` compiles preserved U+0020 to retained fixed advances and suppresses optional/discretionary boundaries. Typography carries it through assembly, coverage and continuation. Document projection/admission is still pending. |
 
@@ -509,8 +511,8 @@ work, with an unsupported-family error rather than a misleading `NoFit`.
 
 WS-00's explicit-line-break fixture slice, KHIPU-WS-01's source-backed LF
 portion and TYPE-WS-01 are **complete (2026-12-08)**. PRE-1's normal/pre
-processing/mappings and PRE-2 preserved-space/no-wrap typesetting are
-**complete (2026-12-09)**. Document projection/admission, scoped overflow fitting
+processing/mappings, PRE-2 preserved-space/no-wrap typesetting and PRE-3 scoped
+text-overflow fitting are **complete (2026-12-09)**. Document projection/admission
 and deferred-mode processing remain pending.
 The explicit line-break design in section 3 is settled; the later work must
 realize and verify it. Each package includes focused tests and affected API
@@ -519,7 +521,7 @@ that they will appear independently.
 
 ### Active PR sequence for `pre` (2026-12-09)
 
-**PRE-1–2 are implemented; PRE-3–5 remain planned.** This sequence replaces the earlier three-part
+**PRE-1–3 are implemented; PRE-4–5 remain planned.** This sequence replaces the earlier three-part
 outline by separating core overflow fitting from document integration and final
 admission. The existing WS identifiers below remain responsibility/reference
 labels. Dedicated CSS tab-property/positioning work remains deferred. Git,
@@ -529,7 +531,7 @@ commits and PR publication are handled by the user.
 | --- | --- | --- | --- |
 | PRE-1 — implemented | `css-box-layout/text`, direct mode-type consumers | Source processing, fixed tab expansion and exact mappings | Closed |
 | PRE-2 — implemented | `khipu`, `typography` | Retained spaces and no-wrap prepared material | Closed |
-| PRE-3 | `css-box-layout/layout` | Box-owned overflow permission and distinct allocation/content bounds | Closed |
+| PRE-3 — implemented | `css-box-layout/layout` | Box-owned overflow permission and distinct allocation/content bounds | Closed |
 | PRE-4 | `pagelayout/content`, `preparation/typography`, composition/extension paths | Detached projection and permission through the full fitting path | Closed |
 | PRE-5 | `pagelayout` loader/preflight, paint/proofs and documentation | Admit `pre` and demonstrate retained visible overflow | Enable `pre` only |
 
@@ -621,20 +623,40 @@ was not used.
 
 #### PRE-3 — Permit scoped text overflow in CSS core fitting
 
-Depends on the geometry contract in section 4; synthetic paragraph callbacks
-allow testing independently of PRE-2. Finalize the smallest owner-qualified input
-policy and retained bounds representation in CSS core. Extend paragraph acceptance,
-fragment geometry, copied results and selected-paragraph replay consistently.
-Keep default strict behavior, true intrinsic contributions, finite-height
-selection and exact ownership; no inference from a `<pre>` tag or font data.
+**Implemented (2026-12-09); document admission remains closed.**
 
-Acceptance: a 400px allocation with 520px of permitted text is selectable when
-its height fits, and retains both bounds. The identical strict case remains
-unselectable. Include excess below one DU, nested owners, padding/borders,
-signed offsets, overflow at either edge, too-tall lines, unrelated wide siblings,
-oversized atomics/markers, rejected attempts and changed-width continuation.
-Prove that permission cannot leak to another owner and that ancestor aggregation
-does not re-reject the permitted text. No rounding tolerance changes.
+`LayoutNode.AllowTextOverflow` is an explicit, default-false policy on an exact
+normalized non-replaced block owner. It applies only to its direct inline group;
+nested/anonymous block owners need their own setting. Build never infers it from
+`white-space` or tags. `InlineRequest`/`ParagraphFitRequest` expose the policy.
+
+Paragraph services report allocated `Extent` separately from optional signed
+`TextBounds` (nil uses the allocation rectangle). Bounds include preserved-space
+layout, not ink, and must be finite, nonnegative in size and inside allocated
+height. Core copies the report before the callback resumes. A 400px allocation
+can retain a 520px line without resizing its box; intrinsic requirements remain
+520px. Permission never excuses oversized allocation, boxes, atomics or markers.
+
+`ParagraphFragment` retains bounds and owner permission, including in completed
+atomic interiors. Selected replay and block/paragraph continuation preserve them.
+`FitAlternative.AllocationBounds()` and `ContentBounds()` provide detached,
+receiver-relative rectangles, rounded outwards; content unions physical material
+with actual text at either edge. `Extent()` continues to describe allocation
+advance. Ancestors do not re-reject permitted text. Completion and deferred
+vertical composition keep their existing separate meanings.
+
+Focused core regressions cover signed left/right overflow, sub-DU excess,
+owner isolation, anonymous paragraph scopes, nested edges/negative margins,
+too-tall lines, unrelated wide siblings, oversized atomics/markers, true intrinsic
+widths, rejection/retry, changed-width continuation, copied callback/replay state,
+invalid bounds and concurrent fits. Existing document profile guards remain active.
+
+Verification passed (2026-12-09) in `css-box-layout`, `pagelayout` and `tytui`:
+`go test ./... -count=1 -timeout=300s`,
+`go test -race ./... -count=1 -timeout=360s`, `go build ./...` and `go vet ./...`.
+Document admission/profile regressions, retained proofs and replay controls passed
+without regeneration. PRE-4 must carry the new permission and bounds through
+document projection and final composition; PRE-3 alone does not enable `pre`.
 
 #### PRE-4 — Wire preparation and final composition with gates closed
 
@@ -1031,7 +1053,8 @@ The delivery scope in section 2 is settled: `pre` is the priority, `pre-line` is
 optional, and `pre-wrap`/`break-spaces` are deferred. Fixed four-space expansion
 is also settled; CSS tab sizing is deferred. Unwrapped `pre` with visible,
 box-authorized horizontal text overflow is agreed as specified in section 4.
-Its remaining implementation is scheduled in PRE-3–5. The other questions below
+Core overflow fitting is complete; its remaining document integration is scheduled
+in PRE-4–5. The other questions below
 remain **open**; their recommendations are not adopted
 behavior. Resolve the remaining contract questions in WS-00 and detailed API or
 algorithm questions before their dependent package. Follow CSS-defined semantics
@@ -1042,17 +1065,17 @@ except for the explicit tab policy departure in section 2.
 | Delivery evidence | For each mode admitted under section 2's reduced scope, verify finite fitting as well as extraction/preview. Deferred modes remain rejected; their fixtures and algorithms do not block `pre`. | Each active delivery gate |
 | Remaining neutral input shape and ownership | PRE-1 supplies processed runs, exact maps, copied scopes and join permissions in core `text`, which now also owns the mode enum. Khipu now accepts neutral `WhitespacePolicy` ranges/join permissions. Design their detached projection through `GroupInput`. Tabs already expand during processing; no neutral tab API or duplicate `Breaks` slice is needed. | PRE-4 |
 | Mixed modes | Support mixtures of the modes admitted at each gate, preserving ancestry. If a necessary combination is not yet representable, reject it in whole-document preflight with a source range; never choose one paragraph-wide mode silently. Pin the exact admitted combinations. | WS-02 and every later gate |
-| Overflow representation | Section 4 settles behavior. Finalize the minimal core-owned policy and allocation/content-bounds representation, including owner qualification through nested composition. Keep existing strict defaults and true intrinsic widths; CSS hanging remains deferred. | PRE-3 |
+| Overflow forwarding | PRE-3 defines owner-qualified `AllowTextOverflow`, copied `TextBounds` and separate allocation/content bounds. Carry these through document projection and final composition without enabling nested owners implicitly or re-rejecting permitted text. CSS hanging remains deferred. | PRE-4 |
 | Remaining separator profile | Bidi analysis and CSS-derived isolate continuation are implemented. Specify the detailed NEL, U+2028/U+2029 and CR/form-feed source-processing profile separately from LF. Keep current normal expectations unless explicitly corrected; do not flatten different separators to LF. | WS-00 / BOX-WS-01 |
 | Source event affinity at controls | Control consumption is settled: the terminating line owns its break, committed on selection. Extend following/preceding event affinity with named leading/consecutive/terminal fixtures using that ownership and frozen control provenance. Event activation is separate from glyph coverage; source newline never closes a pagespan. | WS-01 |
 | Dynamic content-height admission | Defer it. Guard explicitly now; later use a separate work package with independent ceiling/exhaustive proofs, especially for blank lines, tabs and hanging. | WS-01 |
 | `<br>` and other text features | Keep `<br>`, decoration, additional line-height/wrapping policies and browser UA defaults outside this work. Reuse the new control machinery if they are separately adopted. | WS-00 |
 | Work limits | Charge expanded text/control/candidate work through existing preparation and fitting/search budgets where applicable. Any new caps are working hypotheses to measure with fixtures, not a reason to truncate lines or return an unproven best result. | BOX-WS-01 / WS-05 |
 
-The explicit-break foundation, PRE-1 source processing and PRE-2 retained
-spaces/no-wrap material are complete. Next implement PRE-3 scoped text-overflow
-permission and separate allocation/content bounds in CSS core, then PRE-4
-detached projection and PRE-5 admission/proofs. Keep the `pre` gate closed
+The explicit-break foundation, PRE-1 source processing, PRE-2 retained
+spaces/no-wrap material and PRE-3 scoped overflow fitting are complete. Next
+implement PRE-4 detached projection and composition forwarding, then PRE-5
+admission/proofs. Keep the `pre` gate closed
 until those steps agree. Broader deferred-mode/property fixtures are not
 prerequisites. This document does not itself enable any new runtime mode or
 authorize the deferred constrained-pagination extension.
