@@ -12,12 +12,12 @@ import (
 
 // Workbench contexts belong to streaming and font discovery/loading. Background
 // contexts at entry points must not grow back into typesetting API parameters.
-// The pagelayout integration also forwards its caller's context to pagination
+// The pagelayout integration also forwards its caller's context to fitting, pagination
 // and selected-page delivery, as required by that separate module's API.
 func TestContextBoundary(t *testing.T) {
 	imports := map[string]bool{"main.go": true, "fonts.go": true, "font_requests.go": true, "fontselection/discovery.go": true, "fontselection/providers.go": true, "fontselection/selection.go": true, "replay/replay.go": true, "tycli/main.go": true, "document_workbench.go": true}
 	contextTypes := map[string]bool{"fonts.go": true, "font_requests.go": true, "fontselection/discovery.go": true, "fontselection/providers.go": true, "fontselection/selection.go": true, "tycli/main.go": true}
-	for _, path := range []string{"demo/pdf.go", "demo/cmd/two-page-pdf/main.go"} {
+	for _, path := range []string{"demo/pdf.go", "demo/pre.go", "demo/cmd/two-page-pdf/main.go"} {
 		imports[path] = true
 		contextTypes[path] = true
 	}

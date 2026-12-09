@@ -315,6 +315,30 @@ remains deferred: there are no new source-text mappings, `ToUnicode` or
 `ActualText` additions, and text extraction is not a validation target.
 There is no display-list design or additional CSS paint-order policy here.
 
+## Preformatted text proofs
+
+The pagelayout route admits `white-space:normal` and `pre`, including the HTML
+pre hint and mixed scopes. [The pre fixture](testdata/pre/README.md) compares a
+highlighted listing in wide and narrow allocations. Spaces keep fixed shaper
+advances, each remaining tab becomes four spaces, and only explicit LF controls
+break pre lines. No monospace font is inferred. Other whitespace modes, tab-size
+and authored overflow controls remain rejected; dynamic content-height mode
+stays normal-only.
+
+```sh
+go run demo/testdata/pre/proof.go
+```
+
+This explicitly generates the fixture's SVG controls and
+`output/pdf/pre-wide.pdf` / `output/pdf/pre-narrow.pdf` using the pinned sibling
+Gentium Plus font. Review changes before accepting new controls. The SVG helper
+`demo.RenderPreSVG` consumes retained paragraph geometry and outlines after
+preparation closes. It shows the allocation and expands its viewport to include
+overflow. PDF uses the existing capture/replay path and finite page media; the
+fixture's long line exceeds the narrow receiver but stays inside its page.
+Neither renderer reshapes or refits text. The older TUI paragraph/document
+experiments retain their separate normal-only admission.
+
 ## Verification
 
 ```sh

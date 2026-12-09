@@ -205,6 +205,10 @@ Press Enter on an eligible tree node to use its text as paragraph input, then
 Ctrl+R to lay it out. File loading is asynchronous; an unsuccessful load keeps
 the previous DOM, and changing the filename discards an outstanding load result.
 
+The older paragraph workbench described here remains normal-only. The separate
+[pagelayout pre experiment](demo/testdata/pre/README.md) now admits normal/pre,
+with fixed spaces, four-space tab expansion and retained SVG/PDF overflow proofs.
+
 Selections resolve inherited CSS styles into explicit UTF-8 byte spans. Only
 white-space:normal is supported, with transformed DOM provenance retained.
 Newline-preserving modes (pre, pre-line, pre-wrap, break-spaces) are rejected.
