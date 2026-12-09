@@ -17,6 +17,10 @@ import (
 
 func TestPreRetainedSVGAndPDF(t *testing.T) {
 	const source = "\nfunc main() {\n    println(\"a long line keeps its spaces and never wraps\")  \n\n    // indentation and trailing spaces stay fixed  \n}\n"
+	// Pinned source advances from the original fixed-space proof, excluding
+	// physical side skips. A short/blank line now fills its allocation with right
+	// slack without moving glyphs or changing these natural widths.
+	contentWidths := []float64{0, 79.87060546875, 354.2724609375, 0, 290.6689453125, 5.0390625}
 	var baseline *demo.PreProof
 	var pdfBaseline rewrittenPageEvidence
 	for _, tc := range []struct {
@@ -35,11 +39,19 @@ func TestPreRetainedSVGAndPDF(t *testing.T) {
 				t.Fatal("allocation and natural text bounds were conflated", proof.Allocation, proof.TextBounds)
 			}
 			lines := proof.Outline.Lines
-			if lines[0].Width != 0 || lines[3].Width != 0 || lines[0].Height <= 0 || lines[3].Height <= 0 {
+			if lines[0].Height <= 0 || lines[3].Height <= 0 {
 				t.Fatal("leading/interior blank lines lost their struts", lines)
+			}
+			for i, line := range lines {
+				if line.Width != max(contentWidths[i], .75*float64(tc.width)) {
+					t.Fatal("line width did not separate fixed source advance and right slack", i, line)
+				}
 			}
 			colors := map[string]bool{}
 			for _, g := range proof.Outline.Glyphs {
+				if g.Line == 0 || g.Line == 3 {
+					t.Fatal("blank line acquired glyphs", g)
+				}
 				colors[g.Color] = true
 			}
 			for _, color := range []string{"#243746ff", "#7c3aedff", "#075985ff", "#b45309ff", "#166534ff"} {
@@ -56,6 +68,7 @@ func TestPreRetainedSVGAndPDF(t *testing.T) {
 						t.Fatal("line lost requested allocation", line)
 					}
 					line.TargetWidth = baseline.Outline.Lines[i].TargetWidth
+					line.Width = baseline.Outline.Lines[i].Width // realized right slack varies with the receiver
 					if line != baseline.Outline.Lines[i] {
 						t.Fatal("width change affected explicit line partition or fixed advances", i)
 					}

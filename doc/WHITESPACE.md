@@ -251,9 +251,15 @@ fill remains neutral. Preserved spaces always have `MinW == W == MaxW`,
 calculated from summed shaper advances, with no nominal-width fallback. This
 overrides resolver elasticity. Width may vary across fonts/sizes, but never
 stretches or shrinks during fitting/freezing.
-With the initial LTR/start-aligned profile, this leaves short `pre` lines
-ragged-right. Fixed advances do not themselves choose bidi direction/alignment
-or clip long lines.
+The document profile explicitly left-aligns every `pre` line, including RTL
+(confirmed 2026-12-09). Short lines remain ragged-right and long lines can overflow
+rightward. The adapter supplies zero left skip and zero paragraph-end fill,
+plus a physical right skip with zero natural/minimum width and `fil` stretch.
+It absorbs positive slack before finite interword glue, including normal inline
+overrides. Layout and fitting/continuation share this owner policy. LF and EOF
+termination have identical placement. Bidi glyph ordering remains
+independent and unchanged. Fixed advances alone do not choose alignment; this
+profile does not add CSS text-align or clipping support.
 
 Explicit controls must survive even if a shaper emits no glyph. Conversely, do
 not let a newline or tab become a visible missing-glyph box. Boundary processing,
@@ -448,8 +454,8 @@ Keep three facts distinct: the CSS allocated rectangle, the actual retained
 content bounds, and the owning scope's permission. For a 400px content allocation
 and a 520px line, retain both widths and report 120px of overflow. The code box
 still occupies its prescribed width in surrounding layout. Include signed
-positions and either horizontal edge in bounds; RTL text does not necessarily
-overflow on the right. Intrinsic measurement still reports the real unwrapped
+positions and either horizontal edge in bounds. The agreed pre profile anchors
+lines physically left; the general bounds contract still supports signed origins. Intrinsic measurement still reports the real unwrapped
 content requirement, even though a definite or available-width block can accept
 overflow. Do not cap intrinsic widths or hide content beyond the allocation.
 
@@ -732,7 +738,8 @@ FirstFit; PRE-2's owning-library regressions cover both breakers.
 
 | Authored/effective case | Admitted behavior |
 | --- | --- |
-| HTML `pre` hint or explicit/inherited `white-space:pre` | Preserve LF and fixed shaper-derived spaces; expand each tab to four spaces; no optional/discretionary wrap. |
+| HTML `pre` hint or explicit/inherited `white-space:pre` | Preserve LF and fixed shaper-derived spaces; expand each tab to four spaces; no optional/discretionary wrap. Physically left-align lines, including RTL, independently of LF/EOF. |
+| Inside marker owned by pre | Suppress the generated gap's soft break via copied `LeadingBox.NoWrapAfter`; an inline normal override cannot reopen it. Source LF and strict marker bounds remain unchanged. |
 | Inherited highlighting spans | Preserve text/ancestry and separate paint spans; no paint-driven shaping boundary. |
 | Normal inline span in a pre block | Normal collapse/wrapping within that scope; owner remains pre. |
 | Pre inline span in a normal block | Preserve that span, but do not grant the normal owner text-overflow permission. |
@@ -765,6 +772,59 @@ Verification passed (2026-12-09) with installed files, without overlays, in
 `go test -race ./... -count=1 -timeout=360s`, `go build ./...` and `go vet ./...`.
 Focused admission/continuation/proof tests also pass; changed Go files are
 formatted. No new pagination, clipping or deferred-mode implementation is included.
+
+PRE-5 review hardening (2026-12-09): generated-prefix wrapping and RTL alignment
+are fixed in their owning layers. Khipu compiles copied `LeadingBox.NoWrapAfter`
+into ordinary immutable material; typography forwards the neutral flag, and
+pagelayout selects it from the actual owner. Intrinsic widths include an unbroken
+prefix and consumed prefixes do not affect suffix minima. Default normal markers
+still support zero-byte prefix progress. Mandatory LF always remains available.
+
+The RTL correction is a document policy using existing khipu configuration:
+pre owners use zero `ParFillSkip` and left skip, plus a stretchable physical right
+skip. This prevents EOF fill from shifting RTL text when otherwise identical
+LF-ended lines stay left, while keeping normal inline spans ragged-right too.
+No renderer translation, reshaping or new general alignment API is involved.
+Normal owners and khipu's default fill policy remain unchanged.
+
+Regressions cover both breakers, generated-only/blank/source lines, first-run
+whitespace overrides, intrinsic widths, strict marker bounds, exact source and
+changed-width continuation. Pinned Noto Sans Hebrew exercises distinct RTL letters,
+LF versus EOF, leading/interior blank lines, source-byte visual order, physical-left
+origins, colors and suffix glyph equality after services close. Tytui compares
+retained RTL SVG/PDF positions at fitting and overflowing widths. Existing LTR
+SVG/replay controls were unchanged by this initial hardening; the mixed-mode
+follow-up below adjusts only SVG line guides.
+
+Hardening verification passed (2026-12-09) against the installed sibling
+checkouts, without overlays, in `khipu`, `typography`, `pagelayout`,
+`css-box-layout` and `tytui`: full `go test ./... -count=1 -timeout=300s` and
+`go test -race ./... -count=1 -timeout=360s`, plus `go build ./...` and
+`go vet ./...`. All changed Go files are formatted.
+
+Mixed-mode alignment follow-up (2026-12-09): zeroing both side skips allowed
+normal-whitespace spans inside pre owners to absorb spare width in their spaces.
+Pagelayout now shares the existing physical right-skip policy between whole
+layout and finite fitting/continuation. Preserved spaces remain fixed; normal
+spans still collapse and wrap, and normal owners retain their previous policy.
+Frozen line widths include realized right slack; text bounds contain only source
+advances. No renderer alignment correction or new library API is introduced.
+
+Pinned Latin/Hebrew regressions compare mixed-mode glyphs with all-pre natural
+advances at 100px and 180px, for LF and EOF, whole layout and fitting, and a
+changed-width suffix. They retain source/paint and accepted prefix geometry
+after session closure, check separate allocation/text bounds, and verify normal
+inline wrapping and fixed-pre overflow. The pre SVG controls' baseline guides
+now include the physical right skip; their glyph paths, positions, paint and
+viewports remain unchanged. Other controls and replay are unchanged.
+
+Follow-up verification passed (2026-12-09), using installed sibling checkouts
+without overlays, in `pagelayout`, `tytui`, `typography`, `khipu` and
+`css-box-layout`: full `go test ./... -count=1 -timeout=300s` and
+`go test -race ./... -count=1 -timeout=360s`, plus `go build ./...` and
+`go vet ./...`. The new regressions first failed against the original policy;
+the corrected policy and updated proof assertions pass. All changed Go files
+are formatted.
 
 For every PR, run focused owner regressions, full normal/race suites and build/vet
 in changed owning modules, plus affected dependent integration suites using local

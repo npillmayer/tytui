@@ -35,3 +35,16 @@ decoded PDF glyph operations. PDF syntax/media and SVG XML are validated. The
 PDF pages were rendered with Poppler and visually inspected on 2026-12-09.
 Keep these controls tied to the numeric assertions; inspect behavioral changes
 before regenerating them. Existing normal/replay controls are unaffected.
+
+The pre document policy is physical-left alignment for both LTR and RTL. The
+separate `TestPreRTLRetainedAlignment` regression uses the pinned sibling Noto
+Sans Hebrew fixture to compare LF/EOF termination, two-line origins and narrow
+visible overflow through both retained SVG and PDF. No RTL glyph-order change
+or post-layout renderer correction is used. Generated inside-marker regression
+coverage lives in khipu, typography and pagelayout, where the policies are owned.
+
+Line-guide widths include the physical right skip used for ragged-right
+alignment. Short and blank lines therefore span their allocation; overlong lines
+retain their full source advance. The mixed-mode alignment follow-up changed
+only these guides in the SVG controls. Glyph paths, positions, paint and viewport
+bounds stayed identical; the tests retain the original natural source widths.
