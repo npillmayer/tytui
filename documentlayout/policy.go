@@ -42,7 +42,7 @@ func validateTextHyphenation(d *htmlinput.Document, id int) error {
 }
 
 func supportedElement(name string) bool {
-	return strings.Contains(" body div p section article main header footer nav aside blockquote h1 h2 h3 h4 h5 h6 figure figcaption a abbr b bdi cite code del dfn em i ins kbd mark q s samp small span strong sub sup time u var ", " "+name+" ")
+	return strings.Contains(" body div p section article main header footer nav aside blockquote h1 h2 h3 h4 h5 h6 figure figcaption table thead tbody tr th td a abbr b bdi cite code del dfn em i ins kbd mark q s samp small span strong sub sup time u var ", " "+name+" ")
 }
 
 func visible(d *htmlinput.Document, id int) error {

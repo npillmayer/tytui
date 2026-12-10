@@ -61,10 +61,15 @@ func (i *invocation) prepareGroup(group *box.LayoutNode, owner box.BoxID) (*prep
 	}
 	// Build has checked authored markers against this fixed document policy.
 	// Measurement and final layout reuse this preparation and its policy.
+	config := khipu.Config{Streaming: &khipu.StreamingConfig{
+		Resolver: r, Defaults: defaults, NewShaper: i.config.NewShaper, BufferOptions: i.config.BufferOptions,
+	}}
+	if g.Paragraph.TextAlign != "" {
+		// Alignment is realized by side skips on every line, including EOF.
+		config.ParFillSkip = &khipu.KnotCore{}
+	}
 	p, err := paragraph.Prepare(paragraph.Input{Text: text, Direction: g.Paragraph.Style.Direction, Markup: markup, Atomics: g.Anchors},
-		khipu.PrepareOptions{Hyphenation: khipu.NoHyphenation}, khipu.Config{Streaming: &khipu.StreamingConfig{
-			Resolver: r, Defaults: defaults, NewShaper: i.config.NewShaper, BufferOptions: i.config.BufferOptions,
-		}})
+		khipu.PrepareOptions{Hyphenation: khipu.NoHyphenation}, config)
 	if err != nil {
 		return nil, err
 	}

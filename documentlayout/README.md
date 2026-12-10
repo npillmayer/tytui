@@ -22,6 +22,38 @@ DOM supplies the standard `block` default; inline groups are derived by normal
 box normalization. No paragraph-specific display translation is needed, and
 authored display overrides still apply.
 
+## GFM table profile
+
+The continuous document path accepts `table` → `thead`/optional `tbody` → `tr`
+→ `th`/`td`, with one header row, rectangular body rows and inline cell content.
+CSS core owns shared column measurement, row allocation and all structural
+geometry. Each cell has one independent prepared paragraph, including empty
+cells; images use the existing explicit local PNG/JPEG leaf contract.
+
+Supply `border-collapse:separate`, `table-layout:auto`, `empty-cells:show` and
+`vertical-align:top` on cells. Border spacing accepts one or two absolute lengths;
+the existing box adapter still requires px edges. Table roles require effective
+LTR source direction. Cell `text-align:left/center/right` (or LTR start/end)
+is realized through paragraph side skips before freezing, including the final
+line. It never shifts glyphs during painting. Header fonts/colors come from
+authored CSS and explicit font mappings.
+
+Table and cell backgrounds and separate solid borders are captured with the
+document and included in `BuildProof`/`WriteSVG`. Rows/groups may not decorate.
+Spans other than absent/literal `1`, captions, footer/column roles, nested tables,
+fixed or percentage sizes, collapsed borders and non-top cell alignment fail
+explicitly. Legacy presentational attributes (`align`, `valign`, `cellspacing`,
+etc.) are rejected; use CSS, as the GFM demo's HTML5 renderer does. Original
+table/atomic/positioned ancestry is checked even when selecting a table subtree.
+
+The [GFM proof](../demo/testdata/tables/README.md) runs a real parser and real
+fonts at two widths, checks short/excess rows and retained source associations,
+and records the inspected SVGs. This is continuous-flow evidence. `LayoutFlow`
+still accepts only its existing direct-paragraph profile; pagelayout's content
+loader/PDF pagination path has not acquired table support.
+
+## Build and lay out documents
+
 The TUI's F7 document experiment now drives this API with F5 OpenType services;
 see the [walkthrough](../README.md#document-experiment). It keeps block selection,
 CSS-pixel width, breaker and history separate from paragraph mode. Build/layout

@@ -1,0 +1,7 @@
+body, main { margin: 0; padding: 0; font-family: "Gentium Plus"; font-size: 16px; hyphens: none; }
+table { border-collapse: separate; border-spacing: 4px 5px; table-layout: auto; empty-cells: show; padding: 3px; border: 1px solid #334155; background: #e2e8f0; }
+th, td { vertical-align: top; padding: 6px; border: 1px solid #64748b; background: white; }
+th { font-weight: bold; color: #172554; background: #dbeafe; }
+a { color: #1d4ed8; }
+code { color: #9f1239; }
+img { width: 48px; height: 24px; }

@@ -5,6 +5,23 @@ modules. Keep orchestration, fixtures and inspection tools here; reusable layout
 typography and rendering algorithms belong in their owning libraries. The
 headless functions are usable without starting the TUI.
 
+## GFM table SVG proof
+
+The [table fixture and evidence](testdata/tables/README.md) connect Goldmark GFM,
+styled HTML, `documentlayout`, CSS table layout and real OpenType typography.
+From the tytui module directory:
+
+```sh
+go run ./demo/cmd/gfm-table-svg -width 460 -out /tmp/table-wide.svg
+go run ./demo/cmd/gfm-table-svg -width 300 -out /tmp/table-narrow.svg
+```
+
+Both proofs include a styled header, left/center/right cells, wrapping, a local
+sized image, empty padded cells and separate borders. The parser drops excess
+Markdown cells. The command uses explicit local CSS/font mappings and rejects
+raw HTML. This continuous-flow proof does not extend the PDF pagination demo's
+content profile.
+
 ## PDF demo
 
 From the **tytui module directory**, using Go 1.27.4 or newer:

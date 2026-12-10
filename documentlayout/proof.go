@@ -2,6 +2,7 @@ package documentlayout
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"slices"
 
@@ -15,6 +16,14 @@ type ProofRect struct{ X, Y, W, H float64 }
 type ProofBox struct {
 	BoxID, RelativeTo box.BoxID
 	Frame, Content    ProofRect
+}
+
+// ProofDecoration is a retained solid background or border rectangle, in big
+// points. It carries no DOM, CSS or typography services.
+type ProofDecoration struct {
+	BoxID box.BoxID
+	Rect  ProofRect
+	Color color.NRGBA
 }
 type ProofLine struct {
 	GroupID, OwnerID box.BoxID
@@ -47,6 +56,7 @@ type ProofLeaf struct {
 // Proof is a detached diagnostic with shared immutable image resources.
 // Coordinates are absolute big points; source locators address decoded DOM bytes.
 type Proof struct {
+	Decorations            []ProofDecoration
 	Leaves                 []ProofLeaf
 	Boxes                  []ProofBox
 	Lines                  []ProofLine
@@ -124,6 +134,7 @@ func buildProof(result *Result, services render.Services, boxesOnly bool) (*Proo
 		}
 		p.Boxes = append(p.Boxes, b)
 	}
+	p.tableDecorations(result.document)
 	if boxesOnly {
 		return p, nil
 	}

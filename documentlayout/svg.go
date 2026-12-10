@@ -43,6 +43,12 @@ func writeDecoratedProofSVG(w io.Writer, p *Proof, decoration string) error {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.6f %.6f %.6f %.6f"><title>Retained document proof</title>`, viewport.X, viewport.Y, viewport.W, viewport.H)
 	fmt.Fprintf(&b, `<rect x="%.6f" y="%.6f" width="%.6f" height="%.6f" fill="white"/>`, viewport.X, viewport.Y, viewport.W, viewport.H)
 	b.WriteString(decoration)
+	b.WriteString(`<g id="table-decoration">`)
+	for _, d := range p.Decorations {
+		r, c := d.Rect, d.Color
+		fmt.Fprintf(&b, `<rect data-box="%d" x="%.6f" y="%.6f" width="%.6f" height="%.6f" fill="#%02x%02x%02x" fill-opacity="%.6f"/>`, d.BoxID, r.X, r.Y, r.W, r.H, c.R, c.G, c.B, float64(c.A)/255)
+	}
+	b.WriteString(`</g>`)
 	b.WriteString(`<g id="boxes" fill="none" stroke-width="0.4">`)
 	for _, box := range p.Boxes {
 		f, c := box.Frame, box.Content

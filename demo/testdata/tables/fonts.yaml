@@ -1,0 +1,6 @@
+default: ../../../../opentype/testdata/fonts/GentiumPlus-R.ttf
+rules:
+  - weight: 700
+    path: fonts/GentiumPlus-Bold.ttf
+  - slant: italic
+    path: fonts/GentiumPlus-Italic.ttf

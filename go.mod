@@ -42,6 +42,7 @@ require (
 	github.com/npillmayer/w3c-dom v0.0.0
 	github.com/rivo/uniseg v0.4.7
 	github.com/thatisuday/commando v1.0.4
+	github.com/yuin/goldmark v1.7.13
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.61.0
 	golang.org/x/text v0.43.0

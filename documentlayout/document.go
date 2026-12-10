@@ -13,6 +13,7 @@ import (
 	boxtext "github.com/npillmayer/css-box-layout/text"
 	"github.com/npillmayer/khipu/contracts"
 	typestyle "github.com/npillmayer/typography/style"
+	"github.com/npillmayer/uax/bidi"
 	"golang.org/x/net/html"
 
 	"tytui/htmlinput"
@@ -29,6 +30,9 @@ type Locator struct {
 type NodeSource struct {
 	Locator Locator
 	Style   typestyle.Style
+	// TextAlign is the resolved physical cell alignment; empty retains the
+	// ordinary paragraph policy. It is captured before source detachment.
+	TextAlign string
 }
 
 // TextSource holds decoded DOM text-node bytes (entities already decoded).
@@ -53,12 +57,13 @@ type groupEntry struct {
 // borrowed read-only, like css-box-layout's published structural trees. All other
 // accessors return values/copies. The original htmlinput.Document is not retained.
 type Document struct {
-	root    *box.LayoutNode
-	nodes   map[box.NodeID]NodeSource
-	sources map[boxtext.TextSourceID]TextSource
-	leaves  map[box.NodeID]LeafPayload
-	groups  map[box.BoxID]groupEntry
-	order   []Group
+	root       *box.LayoutNode
+	nodes      map[box.NodeID]NodeSource
+	sources    map[boxtext.TextSourceID]TextSource
+	leaves     map[box.NodeID]LeafPayload
+	tablePaint map[box.NodeID]tablePaint
+	groups     map[box.BoxID]groupEntry
+	order      []Group
 }
 
 func (d *Document) Root() *box.LayoutNode { return d.root }
@@ -106,7 +111,7 @@ func Build(input *htmlinput.Document, selected int) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Document{leaves: make(map[box.NodeID]LeafPayload), nodes: make(map[box.NodeID]NodeSource), sources: make(map[boxtext.TextSourceID]TextSource), groups: make(map[box.BoxID]groupEntry)}
+	d := &Document{leaves: make(map[box.NodeID]LeafPayload), tablePaint: make(map[box.NodeID]tablePaint), nodes: make(map[box.NodeID]NodeSource), sources: make(map[boxtext.TextSourceID]TextSource), groups: make(map[box.BoxID]groupEntry)}
 	images := make(map[string]*ImageResource) // one byte snapshot per path per build
 	var render func(int) (*box.RenderNode, error)
 	render = func(id int) (*box.RenderNode, error) {
@@ -143,6 +148,9 @@ func Build(input *htmlinput.Document, selected int) (*Document, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", n.Path, err)
 		}
+		if err := validateTableElement(n, r.Display, display.CSS()); err != nil {
+			return nil, err
+		}
 		if id == selected && r.Display.Outer != box.OuterBlock {
 			return nil, unsupported(n.Path + ": root must be block flow or block flow-root")
 		}
@@ -162,6 +170,18 @@ func Build(input *htmlinput.Document, selected int) (*Document, error) {
 		computed, err := boxStyle(input, id, r.Display, s, leaf)
 		if err != nil {
 			return nil, err
+		}
+		if r.Display.Inner == box.InnerTable || r.Display.Kind == box.DisplayInternal {
+			if s.Direction != bidi.LeftToRight {
+				return nil, unsupported(n.Path + ": table roles require effective LTR direction")
+			}
+			paint, alignment, err := tableStyle(input, id, r.Display, &computed)
+			if err != nil {
+				return nil, err
+			}
+			d.tablePaint[nodeID] = paint
+			source.TextAlign = alignment
+			d.nodes[nodeID] = source
 		}
 		if leaf {
 			height, err := input.Property(id, "height")

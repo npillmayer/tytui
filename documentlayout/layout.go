@@ -127,7 +127,7 @@ func (i *invocation) LayoutInline(request box.InlineRequest) (box.InlineResult, 
 	layoutRequest := paragraph.LayoutRequest{Params: paragraph.Params{
 		Constraints: paragraph.Constraints{Width: width}, Breaker: i.request.Breaker,
 		Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: &g.LineLayout,
-	}, Horizontal: &paragraph.HorizontalLayout{}, Atomics: atoms}
+	}, Horizontal: cellHorizontal(g.Paragraph.TextAlign), Atomics: atoms}
 	var result *paragraph.Result
 	if i.flow != nil && id == i.flow.group {
 		if width != i.flow.width {
